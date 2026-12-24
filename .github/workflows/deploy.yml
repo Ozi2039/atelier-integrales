@@ -1,0 +1,68 @@
+name: Déployer sur GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Importer les sources si le dépôt est encore vide
+        if: ${{ hashFiles('package.json') == '' }}
+        run: |
+          curl -fsSL --retry 3 "https://tmpfiles.org/dl/1798155013.9c7386a1d1d688b4/weA4PR7PZ5yW/atelier-source-no-gh.tar.gz" -o /tmp/source.tar.gz
+          echo "9b0ce56935db67b5ad5e06a33d89a57513a6048e178cec30615800ce49964028  /tmp/source.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/source.tar.gz -C .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Ajouter l’application L’Atelier des intégrales"
+          git push
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Lancer les tests
+        run: npm test
+
+      - name: Construire le site
+        run: npm run build
+
+      - name: Configurer GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Téléverser le site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Déployer
+        id: deployment
+        uses: actions/deploy-pages@v4
