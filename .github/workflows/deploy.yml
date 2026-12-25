@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -20,6 +20,24 @@ jobs:
     steps:
       - name: Récupérer le dépôt
         uses: actions/checkout@v4
+
+      - name: Synchroniser les sources
+        env:
+          SOURCE_URL: https://tmpfiles.org/dl/1798206249.f848b79b7a87a247/wbASqhcGhtuB/daily-integral-source.tar.gz
+          SOURCE_SHA256: dd1aa74e5b86f11f72e7bf7593548bfdfcf89b8657c9b7f150087260f9d877a9
+        run: |
+          curl -fsSL "$SOURCE_URL" -o /tmp/source.tar.gz
+          echo "$SOURCE_SHA256  /tmp/source.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/source.tar.gz -C .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Sources déjà à jour."
+          else
+            git commit -m "Mettre à jour Daily Integral"
+            git push
+          fi
 
       - name: Installer Node.js
         uses: actions/setup-node@v4
