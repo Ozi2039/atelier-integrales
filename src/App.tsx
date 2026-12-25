@@ -30,6 +30,11 @@ import {
   TutorRequestError,
   askTutor,
 } from './lib/tutor';
+import {
+  ANSWER_MAX_LENGTH,
+  validateAnswer,
+  type AnswerVerdict,
+} from './lib/validator';
 import type { ChatMessage, Role } from './types';
 
 const QUICK_PROMPTS = [
@@ -143,6 +148,33 @@ function CloseIcon() {
   );
 }
 
+function CheckIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true">
+      <path
+        d="M5 12.5l4.5 4.5L19 7.5"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function CrossIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true">
+      <path
+        d="M6.5 6.5l11 11M17.5 6.5l-11 11"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 function MathMarkdown({ content }: { content: string }) {
   const normalized = useMemo(() => normalizeMathDelimiters(content), [content]);
 
@@ -182,12 +214,19 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [answerDraft, setAnswerDraft] = useState('');
+  const [answerLoading, setAnswerLoading] = useState(false);
+  const [answerVerdict, setAnswerVerdict] = useState<AnswerVerdict | null>(null);
+  const [answerError, setAnswerError] = useState<string | null>(null);
+
   const [draftKey, setDraftKey] = useState('');
   const [showKey, setShowKey] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   const requestSeq = useRef(0);
+  const answerAbortRef = useRef<AbortController | null>(null);
+  const answerRequestSeq = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -236,10 +275,11 @@ export default function App() {
     element.style.height = `${Math.min(element.scrollHeight, 140)}px`;
   }, [draft]);
 
-  // Abort an in-flight request when the app unmounts.
+  // Abort in-flight requests when the app unmounts.
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
+      answerAbortRef.current?.abort();
     };
   }, []);
 
@@ -300,6 +340,67 @@ export default function App() {
     sendText(draft, true);
   }
 
+  async function requestAnswerVerdict(answer: string) {
+    if (!apiKey) return;
+
+    const sequence = ++answerRequestSeq.current;
+    answerAbortRef.current?.abort();
+    const controller = new AbortController();
+    answerAbortRef.current = controller;
+
+    setAnswerLoading(true);
+    setAnswerError(null);
+    setAnswerVerdict(null);
+
+    try {
+      const verdict = await validateAnswer({
+        apiKey,
+        problem,
+        answer,
+        signal: controller.signal,
+      });
+
+      if (sequence !== answerRequestSeq.current) return;
+      setAnswerVerdict(verdict);
+    } catch (caught) {
+      if (sequence !== answerRequestSeq.current) return;
+      if (caught instanceof Error && caught.name === 'AbortError') return;
+      const friendlyMessage =
+        caught instanceof TutorRequestError
+          ? caught.message
+          : 'Une erreur inattendue est survenue pendant la vérification. Réessaie dans un instant.';
+      setAnswerError(friendlyMessage);
+    } finally {
+      if (sequence === answerRequestSeq.current) {
+        setAnswerLoading(false);
+        answerAbortRef.current = null;
+      }
+    }
+  }
+
+  function handleAnswerSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = answerDraft.trim();
+    if (!trimmed || answerLoading) return;
+    if (!apiKey) {
+      openKeyDialog();
+      return;
+    }
+    void requestAnswerVerdict(trimmed);
+  }
+
+  function handleAnswerChange(value: string) {
+    setAnswerDraft(value);
+    if (answerVerdict) setAnswerVerdict(null);
+    if (answerError) setAnswerError(null);
+  }
+
+  function handleAnswerRetry() {
+    if (answerLoading || !apiKey) return;
+    const trimmed = answerDraft.trim();
+    if (trimmed) void requestAnswerVerdict(trimmed);
+  }
+
   function handleTextareaKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
@@ -329,6 +430,14 @@ export default function App() {
     setLoading(false);
     setError(null);
     setDraft('');
+
+    answerRequestSeq.current += 1;
+    answerAbortRef.current?.abort();
+    answerAbortRef.current = null;
+    setAnswerLoading(false);
+    setAnswerDraft('');
+    setAnswerVerdict(null);
+    setAnswerError(null);
 
     const starter = [makeStarterMessage(problem)];
     previousCountRef.current = starter.length;
@@ -383,19 +492,26 @@ export default function App() {
     abortRef.current = null;
     setLoading(false);
     setError(null);
+
+    answerRequestSeq.current += 1;
+    answerAbortRef.current?.abort();
+    answerAbortRef.current = null;
+    setAnswerLoading(false);
+    setAnswerVerdict(null);
+    setAnswerError(null);
     closeKeyDialog();
   }
 
   return (
     <div className="app">
       <header className="site-header">
-        <a className="brand" href="./" aria-label="L’Atelier des intégrales, accueil">
+        <a className="brand" href="./" aria-label="Daily Integral, accueil">
           <span className="brand-mark" aria-hidden="true">
             ∫
           </span>
           <span className="brand-text">
-            <span className="brand-name">L’Atelier</span>
-            <span className="brand-sub">des intégrales</span>
+            <span className="brand-name">Daily Integral</span>
+            <span className="brand-sub">L’intégrale du jour</span>
           </span>
         </a>
         <button
@@ -446,6 +562,72 @@ export default function App() {
             />
             {problem.precision && <span className="equation-note">{problem.precision}</span>}
           </div>
+
+          <form className="answer-form" onSubmit={handleAnswerSubmit} noValidate>
+            <div className="answer-head">
+              <label htmlFor="answer-input">Ta réponse</label>
+              <span className="answer-ai-note">Vérifiée par IA · correct ou incorrect</span>
+            </div>
+            <div className="answer-row">
+              <input
+                id="answer-input"
+                type="text"
+                value={answerDraft}
+                onChange={(event) => handleAnswerChange(event.target.value)}
+                placeholder="Ex. : π/4, 1/2, ln 2…"
+                maxLength={ANSWER_MAX_LENGTH}
+                autoComplete="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                disabled={answerLoading}
+              />
+              <button
+                type="submit"
+                className="answer-submit"
+                disabled={answerLoading || answerDraft.trim().length === 0}
+              >
+                {answerLoading ? 'Vérification…' : 'Vérifier'}
+              </button>
+            </div>
+
+            {!hasKey && (
+              <p className="answer-hint">
+                Ajoute ta clé OpenRouter pour faire vérifier ta réponse.{' '}
+                <button type="button" className="answer-link" onClick={openKeyDialog}>
+                  Configurer la clé
+                </button>
+              </p>
+            )}
+
+            {answerError && (
+              <div className="answer-error" role="alert">
+                <span>{answerError}</span>
+                <button type="button" onClick={handleAnswerRetry} disabled={answerLoading}>
+                  Réessayer
+                </button>
+              </div>
+            )}
+
+            {answerVerdict && (
+              <div
+                className={`answer-result is-${answerVerdict}`}
+                role="status"
+                aria-live="polite"
+              >
+                <span className="answer-result-icon" aria-hidden="true">
+                  {answerVerdict === 'correct' ? <CheckIcon /> : <CrossIcon />}
+                </span>
+                <div>
+                  <strong>{answerVerdict === 'correct' ? 'Correct' : 'Incorrect'}</strong>
+                  <p>
+                    {answerVerdict === 'correct'
+                      ? 'Ta réponse est équivalente à la valeur attendue.'
+                      : 'Ta réponse n’est pas équivalente à la valeur attendue. Tu peux réessayer ou demander une piste au tuteur.'}
+                  </p>
+                </div>
+              </div>
+            )}
+          </form>
 
           <div className="coach-note">
             <span className="coach-mark" aria-hidden="true">
@@ -632,7 +814,7 @@ export default function App() {
             </span>
             <div>
               <h2 id="key-dialog-title">Ta clé OpenRouter</h2>
-              <p>Elle débloque le tuteur pour cette intégrale du jour.</p>
+              <p>Elle débloque le tuteur et la vérification de ta réponse pour cette intégrale du jour.</p>
             </div>
             <button
               type="button"
@@ -681,7 +863,8 @@ export default function App() {
             <LockIcon />
             <span>
               La clé est enregistrée seulement dans le stockage local de ce navigateur. Elle
-              n’est envoyée qu’à OpenRouter pour les réponses du tuteur.
+              n’est envoyée qu’à OpenRouter pour les réponses du tuteur et la vérification de ta
+              réponse.
             </span>
           </p>
 

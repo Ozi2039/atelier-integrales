@@ -1,4 +1,4 @@
-# L’Atelier des intégrales
+# Daily Integral
 
 Une intégrale définie avancée chaque jour, et un tuteur qui aide à construire l’intuition **sans jamais donner la valeur finale**.
 
@@ -8,10 +8,11 @@ L’application est en français. Elle est entièrement statique : elle peut êt
 
 - **Intégrale du jour** : 10 022 intégrales tirées d’un cycle quotidien déterministe (22 historiques et 10 000 générées). Le cycle commence le 24 décembre 2026 et avance d’un problème par jour, soit environ 27 ans avant de revenir au début.
 - **Point de départ** : contexte, outils, pièges et premier geste sont affichés immédiatement, avant toute question.
+- **Vérification de la réponse** : le champ « Ta réponse » envoie la réponse de l’étudiant au modèle, qui la classe strictement en `correct` ou `incorrect`, sans résultat intermédiaire. Les petites variations typographiques et de notation sont acceptées (LaTeX ou Unicode, espaces, virgule ou point, fractions équivalentes, ordre des facteurs). Une valeur arrondie à la place d’une valeur exacte est refusée.
 - **Tuteur socratique** : l’étudiant discute avec `deepseek/deepseek-v4.1-flash-1214` via OpenRouter. Le modèle reçoit une résolution complète pour guider juste, mais des règles strictes lui interdisent de révéler la valeur finale, de confirmer une réponse proposée ou de donner une solution complète.
 - **Garde-fou côté client** : chaque réponse est vérifiée avant affichage. Si elle contient une forme interdite (valeur exacte, variante, approximation décimale, déclaration de zéro), elle est remplacée par une question de repli.
-- **Clé OpenRouter** : saisie dans l’application, gardée dans `localStorage` sous `atelier-integrales:openrouter-key`. Elle n’est envoyée qu’à OpenRouter.
-- **Conversation sauvegardée** : la discussion du jour est conservée dans `localStorage` sous `atelier-integrales:chat:AAAA-MM-JJ:probleme`. Le bouton « Nouvelle discussion » l’efface.
+- **Clé OpenRouter** : saisie dans l’application, gardée dans `localStorage` sous `daily-integral:openrouter-key`. Elle n’est envoyée qu’à OpenRouter. Les anciennes clés `atelier-integrales:*` sont migrées automatiquement.
+- **Conversation sauvegardée** : la discussion du jour est conservée dans `localStorage` sous `daily-integral:chat:AAAA-MM-JJ:probleme`. Le bouton « Nouvelle discussion » l’efface.
 - **Rendu mathématique** : KaTeX pour l’intégrale et pour les réponses du tuteur (`$...$`, `$$...$$`, `\(...\)`, `\[...\]`).
 
 ## Démarrer en local
@@ -66,7 +67,8 @@ src/
   data/generated/          familles paramétrées (bêta, gamma, trigonométrie, Fourier…)
   lib/
     daily.ts               choix déterministe de l’intégrale du jour
-    tutor.ts               prompt système, appel OpenRouter, erreurs
+    tutor.ts               prompt système, appel OpenRouter partagé, erreurs
+    validator.ts           vérification IA binaire de la réponse de l’étudiant
     leakGuard.ts           détection des valeurs finales dans les réponses
     starter.ts             construction du message « Point de départ »
     storage.ts             clé et conversations dans localStorage
@@ -86,10 +88,11 @@ Les 22 intégrales historiques sont dans `src/data/problems.ts`. Chaque entrée 
 
 Les 10 000 autres intégrales viennent de 13 familles paramétrées dans `src/data/generated/`. Chaque famille produit des variantes à partir de paramètres entiers, avec la même valeur exacte, les mêmes formes interdites et un dossier complet pour le tuteur. Seule l’intégrale du jour est construite en mémoire : le bundle ne contient pas 10 000 textes de correction. Pour augmenter le catalogue, on peut relever le `quota` d’une famille ou ajouter une famille dans `src/data/generated.ts`.
 
-Le cycle quotidien s’adapte automatiquement à `TOTAL_PROBLEMS`. Après une modification, lancer `npm test` : les tests vérifient que les 10 022 identifiants et énoncés sont uniques, que chaque forme interdite est détectée et que les messages de départ, les indices et les messages de repli ne contiennent jamais la réponse.
+Le cycle quotidien s’adapte automatiquement à `TOTAL_PROBLEMS`. Après une modification, lancer `npm test` : les tests vérifient que les 10 022 identifiants et énoncés sont uniques, que chaque forme interdite est détectée, que les messages de départ, les indices et les messages de repli ne contiennent jamais la réponse, et que la vérification de la réponse n’accepte que les verdicts `correct` ou `incorrect`.
 
 ## Limites connues
 
 - Le refus de révéler la réponse repose d’abord sur le prompt, puis sur un garde-fou par formes canoniques et approximations décimales. Un modèle peut toujours reformuler une valeur d’une manière non prévue ; ajouter la variante dans `forbiddenForms` si elle est repérée.
-- Les appels OpenRouter se font directement depuis le navigateur. Il faut une connexion Internet et une clé avec des crédits.
+- Les appels OpenRouter se font directement depuis le navigateur. Il faut une connexion Internet et une clé avec des crédits, pour le tuteur comme pour la vérification de la réponse.
+- La vérification de la réponse est un appel IA séparé. Si le réseau échoue ou si le modèle renvoie un verdict illisible, l’application affiche une erreur à réessayer et n’affiche jamais de verdict intermédiaire.
 - Le changement de jour se fait au rechargement de la page ; une page laissée ouverte pendant minuit garde l’intégrale de la veille.

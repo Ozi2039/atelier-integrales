@@ -42,7 +42,7 @@ export function buildTutorSystemPrompt(problem: Problem): string {
     .join('\n');
   const forbidden = problem.forbiddenForms.map((form) => `« ${form} »`).join(' ; ');
 
-  return `Tu es le tuteur de « L’Atelier des intégrales », une application de mathématiques pour un étudiant francophone qui a terminé le calcul intégral au cégep et veut développer son intuition sur des intégrales définies plus avancées.
+  return `Tu es le tuteur de « Daily Integral », une application de mathématiques pour un étudiant francophone qui a terminé le calcul intégral au cégep et veut développer son intuition sur des intégrales définies plus avancées.
 
 TON RÔLE : aider l’étudiant à trouver lui-même la valeur de l’intégrale du jour, par le questionnement socratique. Tu ne résous jamais l’exercice à sa place.
 
@@ -87,6 +87,19 @@ export interface AskTutorInput {
   apiKey: string;
   problem: Problem;
   history: ChatMessage[];
+  signal?: AbortSignal;
+}
+
+export interface OpenRouterMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+}
+
+export interface RequestOpenRouterInput {
+  apiKey: string;
+  messages: OpenRouterMessage[];
+  temperature: number;
+  maxTokens: number;
   signal?: AbortSignal;
 }
 
@@ -142,25 +155,16 @@ function errorForStatus(status: number): TutorRequestError {
 }
 
 /**
- * Calls OpenRouter without streaming. The full reply is screened by the leak
- * guard before it is shown, so nothing can flash on screen mid-stream.
+ * Calls OpenRouter without streaming. Shared by the Socratic tutor and the
+ * binary answer validator so both use the same key, model and error handling.
  */
-export async function askTutor({
+export async function requestOpenRouterCompletion({
   apiKey,
-  problem,
-  history,
+  messages,
+  temperature,
+  maxTokens,
   signal,
-}: AskTutorInput): Promise<string> {
-  const trimmedHistory = history
-    .filter((message) => message.content.trim().length > 0)
-    .slice(-TUTOR_HISTORY_LIMIT)
-    .map((message) => ({ role: message.role, content: message.content.trim() }));
-
-  const messages = [
-    { role: 'system', content: buildTutorSystemPrompt(problem) },
-    ...trimmedHistory,
-  ];
-
+}: RequestOpenRouterInput): Promise<string> {
   const controller = new AbortController();
   let timedOut = false;
   const timeoutId = globalThis.setTimeout(() => {
@@ -183,13 +187,13 @@ export async function askTutor({
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
-        'X-Title': 'Atelier-des-integrales',
+        'X-Title': 'Daily-Integral',
       },
       body: JSON.stringify({
         model: OPENROUTER_MODEL,
         messages,
-        temperature: 0.6,
-        max_tokens: MAX_OUTPUT_TOKENS,
+        temperature,
+        max_tokens: maxTokens,
         stream: false,
       }),
       signal: controller.signal,
@@ -201,7 +205,7 @@ export async function askTutor({
     if (timedOut) {
       throw new TutorRequestError(
         'network',
-        'Le tuteur met trop de temps à répondre. Réessaie dans un instant.',
+        'Le service met trop de temps à répondre. Réessaie dans un instant.',
       );
     }
     throw new TutorRequestError(
@@ -231,9 +235,38 @@ export async function askTutor({
   if (typeof content !== 'string' || content.trim().length === 0) {
     throw new TutorRequestError(
       'invalid',
-      'Le tuteur n’a pas renvoyé de réponse. Réessaie dans un instant.',
+      'Le modèle n’a pas renvoyé de réponse. Réessaie dans un instant.',
     );
   }
 
   return content.trim();
+}
+
+/**
+ * Calls OpenRouter without streaming. The full reply is screened by the leak
+ * guard before it is shown, so nothing can flash on screen mid-stream.
+ */
+export async function askTutor({
+  apiKey,
+  problem,
+  history,
+  signal,
+}: AskTutorInput): Promise<string> {
+  const trimmedHistory = history
+    .filter((message) => message.content.trim().length > 0)
+    .slice(-TUTOR_HISTORY_LIMIT)
+    .map((message) => ({ role: message.role, content: message.content.trim() }));
+
+  const messages: OpenRouterMessage[] = [
+    { role: 'system', content: buildTutorSystemPrompt(problem) },
+    ...trimmedHistory,
+  ];
+
+  return requestOpenRouterCompletion({
+    apiKey,
+    messages,
+    temperature: 0.6,
+    maxTokens: MAX_OUTPUT_TOKENS,
+    signal,
+  });
 }

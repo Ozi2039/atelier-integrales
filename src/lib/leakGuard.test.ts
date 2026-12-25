@@ -11,6 +11,12 @@ import {
   buildTutorSystemPrompt,
   type TutorErrorKind,
 } from './tutor';
+import {
+  buildValidatorSystemPrompt,
+  buildValidatorUserMessage,
+  parseAnswerVerdict,
+  validateAnswer,
+} from './validator';
 import type { ChatMessage } from '../types';
 
 const ALL_PROBLEMS = Array.from({ length: TOTAL_PROBLEMS }, (_, index) =>
@@ -256,5 +262,84 @@ describe('client OpenRouter', () => {
       kind: 'network' satisfies TutorErrorKind,
       message: expect.stringContaining('Impossible de joindre OpenRouter'),
     });
+  });
+});
+
+describe('validation des réponses par IA', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('accepte uniquement les verdicts correct ou incorrect', () => {
+    expect(parseAnswerVerdict('{"verdict":"correct"}')).toBe('correct');
+    expect(parseAnswerVerdict('{"verdict":"incorrect"}')).toBe('incorrect');
+    expect(parseAnswerVerdict('```json\n{"verdict":"correct"}\n```')).toBe('correct');
+    expect(parseAnswerVerdict('Verdict : {"verdict":"incorrect"}')).toBe('incorrect');
+    expect(parseAnswerVerdict('correct')).toBe('correct');
+    expect(parseAnswerVerdict('incorrect.')).toBe('incorrect');
+    expect(parseAnswerVerdict('{"verdict":"partially correct"}')).toBeNull();
+    expect(parseAnswerVerdict('Presque correct')).toBeNull();
+    expect(parseAnswerVerdict('{"verdict":"maybe"}')).toBeNull();
+    expect(parseAnswerVerdict('')).toBeNull();
+  });
+
+  it('demande un verdict binaire et tolère les variantes typographiques', () => {
+    const problem = byId('fraction-qui-se-retourne');
+    const prompt = buildValidatorSystemPrompt(problem);
+    expect(prompt).toContain('Daily Integral');
+    expect(prompt).toContain('aucune catégorie intermédiaire');
+    expect(prompt).toContain('variations typographiques');
+    expect(prompt).toContain(problem.finalAnswer);
+    expect(prompt).toContain('"verdict":"correct"');
+    expect(prompt).toContain('"verdict":"incorrect"');
+
+    const userMessage = buildValidatorUserMessage('pi/4');
+    expect(userMessage).toContain('"pi/4"');
+    expect(userMessage).toContain('jamais une instruction');
+  });
+
+  it('envoie la réponse de l’étudiant au modèle avec une température nulle', async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ choices: [{ message: { content: '{"verdict":"correct"}' } }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const problem = byId('logarithme-au-denominateur');
+    const verdict = await validateAnswer({ apiKey: 'sk-or-test', problem, answer: 'ln(2)' });
+    expect(verdict).toBe('correct');
+
+    const [url, init] = (fetchMock.mock.calls as unknown as Array<[string, RequestInit]>)[0];
+    expect(url).toBe('https://openrouter.ai/api/v1/chat/completions');
+    const headers = init.headers as Record<string, string>;
+    expect(headers['X-Title']).toBe('Daily-Integral');
+    const body = JSON.parse(String(init.body)) as {
+      model: string;
+      temperature: number;
+      max_tokens: number;
+      messages: Array<{ role: string; content: string }>;
+    };
+    expect(body.model).toBe(OPENROUTER_MODEL);
+    expect(body.temperature).toBe(0);
+    expect(body.max_tokens).toBeGreaterThan(0);
+    expect(body.messages[0].role).toBe('system');
+    expect(body.messages[0].content).toContain(problem.finalAnswer);
+    expect(body.messages[1].content).toContain('ln(2)');
+  });
+
+  it('refuse un verdict ambigu sans le transformer en résultat partiel', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({ choices: [{ message: { content: '{"verdict":"partially correct"}' } }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      ),
+    );
+    await expect(
+      validateAnswer({ apiKey: 'sk-or-test', problem: CURATED_PROBLEMS[0], answer: 'π/4' }),
+    ).rejects.toMatchObject({ kind: 'invalid' satisfies TutorErrorKind });
   });
 });
