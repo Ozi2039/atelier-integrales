@@ -1,6 +1,6 @@
 # Daily Integral
 
-Trois défis quotidiens au choix : une **intégrale définie** avec un tuteur socratique, un **texte en français** à corriger soi-même avec **La Plume**, ou une **énigme mathématique** à indices. Le but : choisir un défi par jour pour garder l’esprit en mouvement.
+Trois défis quotidiens au choix : une **intégrale définie** avec un tuteur socratique, un **texte en français** à corriger soi-même avec **La Plume**, ou un **problème de mathématiques** à indices. Le but : choisir un défi par jour pour garder l’esprit en mouvement.
 
 L’application est en français. Elle est entièrement statique : elle peut être publiée sur GitHub Pages, sans serveur ni base de données.
 
@@ -13,7 +13,7 @@ L’application est en français. Elle est entièrement statique : elle peut êt
 - **Catalogue** : 10 022 intégrales tirées d’un cycle quotidien déterministe (22 historiques et 10 000 générées). Le cycle commence le 24 décembre 2026 et avance d’un problème par jour.
 - **Point de départ** : contexte, outils, pièges et premier geste sont affichés immédiatement, avant toute question.
 - **Vérification de la réponse** : le champ « Ta réponse » envoie la réponse de l’étudiant au modèle, qui la classe strictement en `correct` ou `incorrect`, sans résultat intermédiaire. Les petites variations typographiques et de notation sont acceptées. Une valeur arrondie à la place d’une valeur exacte est refusée.
-- **Tuteur socratique** : discussion avec `deepseek/deepseek-v4.1-flash-1214` via OpenRouter. Le modèle reçoit une résolution complète pour guider juste, mais des règles strictes lui interdisent de révéler la valeur finale, de confirmer une réponse proposée ou de donner une solution complète.
+- **Tuteur socratique** : discussion avec DeepSeek (`deepseek-flash` sur l’API DeepSeek directe, ou `deepseek/deepseek-v4.1-flash-1214` via OpenRouter). Le modèle reçoit une résolution complète pour guider juste, mais des règles strictes lui interdisent de révéler la valeur finale, de confirmer une réponse proposée ou de donner une solution complète.
 - **Garde-fou côté client** : chaque réponse du tuteur est vérifiée avant affichage. Si elle contient une forme interdite, elle est remplacée par une question de repli.
 - **Conversation sauvegardée** dans `localStorage` sous `daily-integral:chat:AAAA-MM-JJ:probleme`.
 
@@ -22,23 +22,33 @@ L’application est en français. Elle est entièrement statique : elle peut êt
 Reprise du dépôt [Ozi2039/plume](https://github.com/Ozi2039/plume), intégrée au même site et à la même clé.
 
 - **Sujet du jour** : 48 sujets d’écriture tournent selon la date. Le sujet est une proposition : on peut écrire sur autre chose.
-- **Repérage des erreurs** : le texte est envoyé au même modèle OpenRouter, qui liste chaque erreur (type, extrait exact, problème, règle de français). **Il ne donne jamais le texte corrigé** : l’auteur réécrit lui-même son texte puis clique de nouveau sur « Repérer mes erreurs ».
+- **Repérage des erreurs** : le texte est envoyé au même modèle (DeepSeek ou OpenRouter), qui liste chaque erreur (type, extrait exact, problème, règle de français). **Il ne donne jamais le texte corrigé** : l’auteur réécrit lui-même son texte puis clique de nouveau sur « Repérer mes erreurs ».
 - **Objectif quotidien** : 100 mots par jour, suivi dans `localStorage` sous `daily-integral:plume:objectif`. Corriger un texte déjà compté n’ajoute pas ses mots une deuxième fois. L’objectif de l’ancienne application Plume (`plume.objectif`) est migré automatiquement.
 - **Brouillon sauvegardé** pour la journée sous `daily-integral:plume:texte:AAAA-MM-JJ`.
 
-### 3. L’énigme du jour
+### 3. L’énigme du jour (problèmes de mathématiques)
 
-- **Catalogue** : 23 énigmes classiques (curated) et 727 énigmes générées à partir de 20 familles paramétrées (Pythagore, restes, fractions, probabilités, suites, âges, vitesses, débits, pourcentages, combinatoire…), soit 750 énigmes. Le cycle commence le 24 décembre 2026, un nouveau défi par jour.
+- **Catalogue** : 23 problèmes classiques (curated) et 727 problèmes générés à partir de 20 familles paramétrées, soit 750 problèmes. Le cycle commence le 24 décembre 2026, un nouveau problème par jour.
+- **Thèmes** : arithmétique (restes de grandes puissances, équations diophantiennes, inverse modulaire, valuation d’une factorielle, pgcd de puissances), algèbre (relations de Viète, coefficient binominal, systèmes symétriques), analyse (intégrales de polynômes, séries géométriques et télescopiques, équations exponentielles et logarithmiques, intégration par parties), combinatoire (chemins sur une grille, dérangements), probabilités conditionnelles et espérance, géométrie (aire par Héron, distance à une droite, points du réseau dans un disque, triangle inscrit), trigonométrie (angle double), nombres complexes, inégalités (AM-GM) et optimisation.
 - **Indices progressifs** : trois indices peuvent être affichés un par un ; ils guident sans écrire la réponse.
-- **Vérification binaire** : le champ « Ta réponse » est vérifié par IA, avec la même règle strictement binaire `correct` ou `incorrect` que l’intégrale.
+- **Vérification binaire** : le champ « Ta réponse » est vérifié par IA, avec la même règle strictement binaire `correct` ou `incorrect` que l’intégrale. Les réponses exactes (fractions, racines, $\pi$, etc.) sont acceptées.
 - **Explication** : elle n’apparaît qu’après un verdict `correct`, avec la réponse attendue.
 - **Progression sauvegardée** (réponse, indices affichés, verdict) sous `daily-integral:enigme:AAAA-MM-JJ:enigme`.
 
-### Clé OpenRouter (commune aux trois défis)
+### Clé API (DeepSeek ou OpenRouter, commune aux trois défis)
 
-- Saisie dans l’application, gardée dans `localStorage` sous `daily-integral:openrouter-key`. Elle n’est envoyée qu’à OpenRouter.
+- Saisie dans l’application, gardée dans `localStorage` sous `daily-integral:openrouter-key`. Elle n’est envoyée qu’au fournisseur choisi.
+- **DeepSeek direct** : clé de <https://platform.deepseek.com/api_keys>, modèle `deepseek-flash`, appel à `https://api.deepseek.com/chat/completions`. Le raisonnement caché est désactivé pour que les réponses restent rapides et que le mode JSON fonctionne pour le correcteur et La Plume.
+- **OpenRouter** : clé de <https://openrouter.ai/keys>, modèle `deepseek/deepseek-v4.1-flash-1214`.
+- Le fournisseur est détecté par le préfixe de la clé (`sk-or-` pour OpenRouter, sinon DeepSeek) et peut être changé dans le dialogue. Il est gardé sous `daily-integral:provider`.
 - Les anciennes clés `atelier-integrales:openrouter-key` et `plume.cle` sont migrées automatiquement vers la nouvelle clé (les deux applications partagent l’origine `ozi2039.github.io`).
-- Le modèle utilisé est `deepseek/deepseek-v4.1-flash-1214`.
+
+### Rappel quotidien
+
+- Le bouton « Rappel » dans l’en-tête ouvre le réglage : heure (format 24 h) et activation. Le navigateur demande alors l’autorisation d’afficher des notifications.
+- Le rappel s’affiche une fois par jour à l’heure choisie, avec un message qui invite à faire le défi du jour. Les réglages (activation, heure, dernière date de rappel) sont gardés sous `daily-integral:rappel`.
+- **Limite importante** : le site est statique et sans serveur. Le rappel fonctionne seulement quand Daily Integral est ouvert dans un onglet du navigateur (il peut être en arrière-plan) ; le navigateur peut le retarder si l’onglet est resté longtemps inactif. Il ne s’affiche pas si le site est entièrement fermé.
+- Si les notifications sont bloquées, le dialogue explique comment les autoriser dans les réglages du navigateur.
 
 ## Démarrer en local
 
@@ -59,15 +69,15 @@ npm run build   # vérification TypeScript + build dans dist/
 npm run preview # prévisualiser le build
 ```
 
-## Clé OpenRouter
+## Clé API (DeepSeek ou OpenRouter)
 
-1. Créer une clé sur <https://openrouter.ai/keys>.
-2. Cliquer sur « Configurer la clé » dans l’application, coller la clé, puis « Enregistrer ».
+1. Créer une clé sur <https://platform.deepseek.com/api_keys> (DeepSeek) ou sur <https://openrouter.ai/keys> (OpenRouter).
+2. Cliquer sur « Configurer la clé » dans l’application. Le fournisseur est détecté automatiquement (préfixe `sk-or-` = OpenRouter, sinon DeepSeek) ; il peut aussi être choisi à la main. Coller la clé, puis cliquer sur « Enregistrer ».
 3. La clé est stockée dans le navigateur. Pour la retirer, rouvrir « Gérer la clé » puis « Supprimer la clé ».
 
 La clé est visible par le navigateur : utiliser de préférence une clé dédiée avec une limite de crédits.
 
-En cas d’erreur, l’application affiche un message en français : clé refusée, crédits insuffisants, trop de requêtes, problème réseau, délai dépassé, etc. Le bouton « Réessayer » relance la dernière demande.
+En cas d’erreur, l’application affiche un message en français : clé refusée, crédits ou solde insuffisants, trop de requêtes, problème réseau, délai dépassé, etc. Le bouton « Réessayer » relance la dernière demande.
 
 ## Publier sur GitHub Pages
 
@@ -98,19 +108,21 @@ src/
     bank.ts                   accès indexé aux 10 022 intégrales du catalogue
     generated.ts              assemblage des 13 familles d’intégrales
     generated/                familles paramétrées (bêta, gamma, trigonométrie, Fourier…)
-    puzzles.ts                les 23 énigmes historiques (types + données)
-    generatedPuzzles.ts       20 familles d’énigmes paramétrées (727 énigmes)
-    puzzleBank.ts             accès indexé aux 750 énigmes
+    puzzles.ts                les 23 problèmes classiques (types + données)
+    generatedPuzzles.ts       20 familles de problèmes paramétrés (727 problèmes)
+    puzzleBank.ts             accès indexé aux 750 problèmes
     plumeSubjects.ts          les 48 sujets d’écriture et leur rotation quotidienne
   lib/
     daily.ts                  choix déterministe de l’intégrale du jour
     puzzleDaily.ts            choix déterministe de l’énigme du jour
-    tutor.ts                  prompt système, appel OpenRouter partagé, erreurs
+    providers.ts              fournisseurs DeepSeek direct et OpenRouter, modèles, détection de clé
+    reminder.ts               heure du rappel, calcul du prochain rappel, déclenchement quotidien
+    tutor.ts                  prompt système, appel IA partagé (DeepSeek/OpenRouter), erreurs
     validator.ts              vérification IA binaire (intégrale et énigme)
     plume.ts                  prompt La Plume, analyse JSON, comptage des mots
     leakGuard.ts              détection des valeurs finales dans les réponses
     starter.ts                construction du message « Point de départ »
-    storage.ts                clé, défi du jour, conversations, objectif, progression
+    storage.ts                clé, fournisseur, rappel, défi du jour, conversations, objectif, progression
     markdown.ts               normalisation des délimiteurs LaTeX
     leakGuard.test.ts         tests (intégrales, IA, validation)
     challenges.test.ts        tests (La Plume, énigmes, stockage)
@@ -130,8 +142,8 @@ Les 10 000 autres intégrales viennent de 13 familles paramétrées dans `src/da
 
 ## Ajouter ou modifier une énigme
 
-- **Énigme classique** : ajouter une entrée dans `CURATED_PUZZLES` (`src/data/puzzles.ts`) avec `title`, `theme`, `difficulty`, `statement`, `hints` (3), `answer` (valeur exacte, nombre ou LaTeX), `answerNote` (consigne courte pour la vérification) et `explanation` (affichée après un verdict correct). Les indices ne doivent pas contenir la réponse.
-- **Énigme générée** : ajouter une famille dans `src/data/generatedPuzzles.ts` (liste de paramètres + fonction `build` qui calcule la réponse et rédige énoncé, indices et explication), puis l’ajouter à `FAMILIES`. Le cycle quotidien s’adapte automatiquement à `TOTAL_PUZZLES`.
+- **Problème classique** : ajouter une entrée dans `CURATED_PUZZLES` (`src/data/puzzles.ts`) avec `title`, `theme`, `difficulty`, `statement`, `hints` (3), `answer` (valeur exacte, nombre ou LaTeX), `answerNote` (consigne courte pour la vérification) et `explanation` (affichée après un verdict correct). Les indices ne doivent pas contenir la réponse.
+- **Problème généré** : ajouter une famille dans `src/data/generatedPuzzles.ts` (liste de paramètres + fonction `build` qui calcule la réponse et rédige énoncé, indices et explication), puis l’ajouter à `FAMILIES`. Le cycle quotidien s’adapte automatiquement à `TOTAL_PUZZLES`.
 
 Après une modification, lancer `npm test` : les tests vérifient l’unicité des identifiants et des énoncés, la présence de tous les champs, les cycles quotidiens, le comptage des mots, l’analyse des réponses de La Plume et les verdicts binaires.
 

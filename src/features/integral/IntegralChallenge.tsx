@@ -23,6 +23,7 @@ import {
   validateAnswer,
   type AnswerVerdict,
 } from '../../lib/validator';
+import type { ProviderId } from '../../lib/providers';
 import type { ChatMessage, Role } from '../../types';
 import {
   CheckIcon,
@@ -57,11 +58,13 @@ function makeStarterMessage(problem: Problem): ChatMessage {
 
 interface IntegralChallengeProps {
   apiKey: string;
+  provider: ProviderId;
   onOpenKeyDialog: () => void;
 }
 
 export default function IntegralChallenge({
   apiKey,
+  provider,
   onOpenKeyDialog,
 }: IntegralChallengeProps) {
   const [today] = useState(() => new Date());
@@ -174,6 +177,7 @@ export default function IntegralChallenge({
     try {
       const rawReply = await askTutor({
         apiKey,
+        provider,
         problem,
         history,
         signal: controller.signal,
@@ -232,6 +236,7 @@ export default function IntegralChallenge({
     try {
       const verdict = await validateAnswer({
         apiKey,
+        provider,
         problem,
         answer,
         signal: controller.signal,
@@ -391,7 +396,7 @@ export default function IntegralChallenge({
 
             {!hasKey && (
               <p className="answer-hint">
-                Ajoute ta clé OpenRouter pour faire vérifier ta réponse.{' '}
+                Ajoute ta clé API pour faire vérifier ta réponse.{' '}
                 <button type="button" className="answer-link" onClick={onOpenKeyDialog}>
                   Configurer la clé
                 </button>
@@ -526,8 +531,8 @@ export default function IntegralChallenge({
               <div className="key-gate-copy">
                 <strong>Pour discuter avec le tuteur</strong>
                 <p>
-                  Ajoute ta clé OpenRouter. Elle reste dans ce navigateur et n’est envoyée
-                  qu’à OpenRouter.
+                  Ajoute ta clé API (DeepSeek ou OpenRouter). Elle reste dans ce navigateur et
+                  n’est envoyée qu’au fournisseur choisi.
                 </p>
               </div>
               <button type="button" className="primary-button" onClick={onOpenKeyDialog}>

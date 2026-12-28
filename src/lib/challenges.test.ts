@@ -16,16 +16,30 @@ import {
   requestPlumeReport,
 } from './plume';
 import {
+  formatNextReminder,
+  formatReminderTime,
+  hasPassedToday,
+  isReminderDue,
+  isValidTime,
+  nextReminderAt,
+} from './reminder';
+import { PROVIDERS, inferProviderFromKey } from './providers';
+import {
   getStoredActivity,
   getStoredKey,
+  getStoredProvider,
   loadPlumeGoal,
   loadPuzzleProgress,
+  loadReminderSettings,
   puzzleProgressKey,
   removePuzzleProgress,
   removeStoredKey,
+  removeStoredProvider,
   savePlumeGoal,
   savePuzzleProgress,
+  saveReminderSettings,
   saveStoredActivity,
+  saveStoredProvider,
 } from './storage';
 import {
   OPENROUTER_MODEL,
@@ -195,6 +209,7 @@ describe('La Plume : analyse des erreurs', () => {
 
     const report = await requestPlumeReport({
       apiKey: 'sk-or-test',
+      provider: 'openrouter',
       text: 'Bonjour, je suis un texte.',
     });
     expect(report.erreurs).toEqual([]);
@@ -222,8 +237,40 @@ describe('La Plume : analyse des erreurs', () => {
   it('traduit une erreur HTTP en message lisible', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 402 })));
     await expect(
-      requestPlumeReport({ apiKey: 'sk-or-test', text: 'Un texte.' }),
+      requestPlumeReport({ apiKey: 'sk-or-test', provider: 'openrouter', text: 'Un texte.' }),
     ).rejects.toMatchObject({ kind: 'credits' satisfies TutorErrorKind });
+  });
+
+  it('fonctionne aussi avec une clé DeepSeek directe', async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify({ erreurs: [], commentaire: 'OK' }) } }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const report = await requestPlumeReport({
+      apiKey: 'sk-deepseek-test',
+      provider: 'deepseek',
+      text: 'Bonjour, je suis un texte.',
+    });
+    expect(report.erreurs).toEqual([]);
+
+    const [url, init] = (fetchMock.mock.calls as unknown as Array<[string, RequestInit]>)[0];
+    expect(url).toBe('https://api.deepseek.com/chat/completions');
+    const body = JSON.parse(String(init.body)) as {
+      model: string;
+      reasoning?: unknown;
+      response_format?: { type: string };
+      thinking?: { type: string };
+    };
+    expect(body.model).toBe('deepseek-flash');
+    expect(body.reasoning).toBeUndefined();
+    expect(body.thinking).toEqual({ type: 'disabled' });
+    expect(body.response_format).toEqual({ type: 'json_object' });
   });
 });
 
@@ -274,18 +321,36 @@ describe('banque d’énigmes', () => {
 
   it('calcule correctement quelques énigmes générées', () => {
     const first = getGeneratedPuzzle(0);
-    expect(first.statement).toContain('3 cm et 4 cm');
-    expect(first.answer).toBe('5');
+    expect(first.statement).toContain('2^{100}');
+    expect(first.statement).toContain('par $7$');
+    expect(first.answer).toBe('2');
 
     const second = getGeneratedPuzzle(1);
-    expect(second.statement).toContain('6 cm et 8 cm');
-    expect(second.answer).toBe('10');
+    expect(second.statement).toContain('2^{2026}');
+    expect(second.answer).toBe('2');
 
-    // 36 énigmes de Pythagore, puis la famille somme et produit (x = 2, y = 3).
-    const sumProduct = getGeneratedPuzzle(36);
-    expect(sumProduct.statement).toContain('somme 5');
-    expect(sumProduct.statement).toContain('produit 6');
-    expect(sumProduct.answer).toBe('13');
+    // 50 restes modulo, puis la première équation diophantienne (2x + 3y = 47).
+    const diophantine = getGeneratedPuzzle(50);
+    expect(diophantine.statement).toContain('2x + 3y = 47');
+    expect(diophantine.answer).toBe('8');
+  });
+
+  it('vérifie les réponses de plusieurs familles mathématiques', () => {
+    const find = (id: string) => ALL_PUZZLES.find((puzzle) => puzzle.id === id);
+    expect(find('gen-enigme-distance-droite-0001')?.answer).toBe('\\frac{11}{5}');
+    expect(find('gen-enigme-integrale-polynome-0001')?.answer).toBe('\\frac{1}{3}');
+    expect(find('gen-enigme-viete-0001')?.answer).toBe('3');
+    expect(find('gen-enigme-angle-double-0001')?.answer).toBe('\\frac{7}{25}');
+    expect(find('gen-enigme-angle-double-0003')?.answer).toBe('-\\frac{7}{25}');
+    expect(find('gen-enigme-esperance-gain-0001')?.answer).toBe('\\frac{3}{2}');
+    expect(find('gen-enigme-quotient-complexe-0001')?.answer).toBe('-\\frac{1}{5}');
+    expect(find('gen-enigme-chemins-grille-0001')?.answer).toBe('2');
+    expect(find('gen-enigme-derangements-0007')?.answer).toBe('1334961');
+    expect(find('gen-enigme-heron-0001')?.answer).toBe('84');
+    expect(find('gen-enigme-inverse-modulaire-0001')?.answer).toBe('4');
+    expect(find('gen-enigme-points-reseau-0001')?.answer).toBe('29');
+    expect(find('gen-enigme-recurrence-affine-0001')?.answer).toBe('63');
+    expect(find('gen-enigme-serie-geometrique-0001')?.answer).toBe('2');
   });
 
   it('choisit une énigme par jour à partir du 24 décembre 2026', () => {
@@ -310,6 +375,7 @@ describe('banque d’énigmes', () => {
     const puzzle = CURATED_PUZZLES[0];
     const verdict = await validatePuzzleAnswer({
       apiKey: 'sk-or-test',
+      provider: 'openrouter',
       puzzle,
       answer: '16 km/h',
     });
@@ -353,7 +419,12 @@ describe('banque d’énigmes', () => {
       ),
     );
     await expect(
-      validatePuzzleAnswer({ apiKey: 'sk-or-test', puzzle: CURATED_PUZZLES[0], answer: '20' }),
+      validatePuzzleAnswer({
+        apiKey: 'sk-or-test',
+        provider: 'openrouter',
+        puzzle: CURATED_PUZZLES[0],
+        answer: '20',
+      }),
     ).rejects.toMatchObject({ kind: 'invalid' satisfies TutorErrorKind });
   });
 });
@@ -445,5 +516,101 @@ describe('stockage partagé et migrations', () => {
 
     removePuzzleProgress('2026-12-28', 'bateau-riviere');
     expect(storage.getItem(puzzleProgressKey('2026-12-28', 'bateau-riviere'))).toBeNull();
+  });
+});
+
+describe('fournisseur DeepSeek ou OpenRouter', () => {
+  it('détecte le fournisseur à partir du préfixe de la clé', () => {
+    expect(inferProviderFromKey('sk-or-v1-abc')).toBe('openrouter');
+    expect(inferProviderFromKey('sk-1234567890abcdef')).toBe('deepseek');
+    expect(inferProviderFromKey('')).toBe('deepseek');
+    expect(PROVIDERS.deepseek.model).toBe('deepseek-flash');
+    expect(PROVIDERS.deepseek.url).toBe('https://api.deepseek.com/chat/completions');
+    expect(PROVIDERS.openrouter.url).toBe('https://openrouter.ai/api/v1/chat/completions');
+  });
+
+  it('enregistre le fournisseur choisi', () => {
+    const storage = makeMemoryStorage();
+    vi.stubGlobal('window', { localStorage: storage });
+
+    expect(getStoredProvider()).toBeNull();
+    saveStoredProvider('openrouter');
+    expect(getStoredProvider()).toBe('openrouter');
+    saveStoredProvider('deepseek');
+    expect(getStoredProvider()).toBe('deepseek');
+    removeStoredProvider();
+    expect(getStoredProvider()).toBeNull();
+    storage.setItem('daily-integral:provider', 'autre');
+    expect(getStoredProvider()).toBeNull();
+  });
+});
+
+describe('rappel quotidien', () => {
+  it('valide les heures et calcule le prochain rappel', () => {
+    expect(isValidTime('08:30')).toBe(true);
+    expect(isValidTime('23:59')).toBe(true);
+    expect(isValidTime('24:00')).toBe(false);
+    expect(isValidTime('8:30')).toBe(false);
+
+    const morning = new Date(2026, 11, 28, 7, 0);
+    expect(nextReminderAt(morning, '18:30')).toEqual(new Date(2026, 11, 28, 18, 30));
+    const evening = new Date(2026, 11, 28, 19, 0);
+    expect(nextReminderAt(evening, '18:30')).toEqual(new Date(2026, 11, 29, 18, 30));
+    expect(nextReminderAt(morning, '25:00')).toBeNull();
+    expect(formatReminderTime('18:05')).toBe('18 h 05');
+    expect(formatNextReminder(morning, '18:30')).toBe('aujourd’hui à 18 h 30');
+    expect(formatNextReminder(evening, '18:30')).toBe('demain à 18 h 30');
+  });
+
+  it('déclenche le rappel une seule fois par jour, à l’heure choisie', () => {
+    const settings = { enabled: true, time: '09:15', lastNotifiedDate: '' };
+    expect(isReminderDue(new Date(2026, 11, 28, 9, 14), settings)).toBe(false);
+    expect(isReminderDue(new Date(2026, 11, 28, 9, 15), settings)).toBe(true);
+    expect(
+      isReminderDue(new Date(2026, 11, 28, 9, 16), {
+        ...settings,
+        lastNotifiedDate: '2026-12-28',
+      }),
+    ).toBe(false);
+    expect(
+      isReminderDue(new Date(2026, 11, 29, 9, 15), {
+        ...settings,
+        lastNotifiedDate: '2026-12-28',
+      }),
+    ).toBe(true);
+    expect(
+      isReminderDue(new Date(2026, 11, 28, 10, 0), { ...settings, enabled: false }),
+    ).toBe(false);
+    expect(hasPassedToday(new Date(2026, 11, 28, 9, 15), '09:15')).toBe(true);
+    expect(hasPassedToday(new Date(2026, 11, 28, 9, 14), '09:15')).toBe(false);
+  });
+
+  it('enregistre les réglages du rappel et ignore les valeurs invalides', () => {
+    const storage = makeMemoryStorage();
+    vi.stubGlobal('window', { localStorage: storage });
+
+    expect(loadReminderSettings()).toEqual({
+      enabled: false,
+      time: '18:00',
+      lastNotifiedDate: '',
+    });
+    expect(
+      saveReminderSettings({ enabled: true, time: '07:45', lastNotifiedDate: '2026-12-28' }),
+    ).toBe(true);
+    expect(loadReminderSettings()).toEqual({
+      enabled: true,
+      time: '07:45',
+      lastNotifiedDate: '2026-12-28',
+    });
+
+    storage.setItem(
+      'daily-integral:rappel',
+      JSON.stringify({ enabled: 'oui', time: '99:99', lastNotifiedDate: 'hier' }),
+    );
+    expect(loadReminderSettings()).toEqual({
+      enabled: false,
+      time: '18:00',
+      lastNotifiedDate: '',
+    });
   });
 });

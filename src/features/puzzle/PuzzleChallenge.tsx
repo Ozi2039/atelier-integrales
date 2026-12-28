@@ -12,6 +12,7 @@ import {
   removePuzzleProgress,
   savePuzzleProgress,
 } from '../../lib/storage';
+import type { ProviderId } from '../../lib/providers';
 import { TutorRequestError } from '../../lib/tutor';
 import {
   ANSWER_MAX_LENGTH,
@@ -28,10 +29,15 @@ import MathMarkdown from '../../components/MathMarkdown';
 
 interface PuzzleChallengeProps {
   apiKey: string;
+  provider: ProviderId;
   onOpenKeyDialog: () => void;
 }
 
-export default function PuzzleChallenge({ apiKey, onOpenKeyDialog }: PuzzleChallengeProps) {
+export default function PuzzleChallenge({
+  apiKey,
+  provider,
+  onOpenKeyDialog,
+}: PuzzleChallengeProps) {
   const [today] = useState(() => new Date());
   const dateKey = useMemo(() => toDateKey(today), [today]);
   const dateLabel = useMemo(() => formatLongDate(today), [today]);
@@ -90,6 +96,7 @@ export default function PuzzleChallenge({ apiKey, onOpenKeyDialog }: PuzzleChall
     try {
       const result = await validatePuzzleAnswer({
         apiKey,
+        provider,
         puzzle,
         answer,
         signal: controller.signal,
@@ -304,7 +311,7 @@ export default function PuzzleChallenge({ apiKey, onOpenKeyDialog }: PuzzleChall
 
             {!hasKey && (
               <p className="puzzle-key-hint">
-                Ajoute ta clé OpenRouter pour faire vérifier ta réponse.{' '}
+                Ajoute ta clé API pour faire vérifier ta réponse.{' '}
                 <button type="button" className="text-link" onClick={onOpenKeyDialog}>
                   Configurer la clé
                 </button>

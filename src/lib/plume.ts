@@ -1,4 +1,5 @@
-import { TutorRequestError, requestOpenRouterCompletion } from './tutor';
+import type { ProviderId } from './providers';
+import { TutorRequestError, requestCompletion } from './tutor';
 
 /** Daily writing goal carried over from the standalone Plume app. */
 export const PLUME_DAILY_GOAL = 100;
@@ -206,12 +207,14 @@ export function parsePlumeReport(raw: string): PlumeReport {
 
 export interface RequestPlumeReportInput {
   apiKey: string;
+  provider: ProviderId;
   text: string;
   signal?: AbortSignal;
 }
 
 export async function requestPlumeReport({
   apiKey,
+  provider,
   text,
   signal,
 }: RequestPlumeReportInput): Promise<PlumeReport> {
@@ -219,8 +222,9 @@ export async function requestPlumeReport({
   if (!trimmed) {
     throw new TutorRequestError('invalid', 'Écris d’abord un texte en français.');
   }
-  const raw = await requestOpenRouterCompletion({
+  const raw = await requestCompletion({
     apiKey,
+    provider,
     messages: [
       { role: 'system', content: PLUME_SYSTEM_PROMPT },
       { role: 'user', content: buildPlumeUserMessage(trimmed) },
@@ -228,6 +232,7 @@ export async function requestPlumeReport({
     temperature: 0,
     maxTokens: PLUME_MAX_TOKENS,
     reasoning: { effort: 'low' },
+    jsonMode: true,
     signal,
   });
   return parsePlumeReport(raw);

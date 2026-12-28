@@ -1,4 +1,4 @@
-import type { MathPuzzle, PuzzleDifficulty } from './puzzles';
+import type { MathPuzzle } from './puzzles';
 
 export interface PuzzleFamily {
   slug: string;
@@ -17,6 +17,8 @@ function generated(
   };
 }
 
+/* ---------- Small math helpers ---------- */
+
 function gcdInt(a: number, b: number): number {
   let x = Math.abs(a);
   let y = Math.abs(b);
@@ -26,791 +28,943 @@ function gcdInt(a: number, b: number): number {
   return x;
 }
 
-function fractionAnswer(numerator: number, denominator: number): string {
+/** Reduced exact fraction in LaTeX (or an integer when the denominator is 1). */
+function fractionLatex(numerator: number, denominator: number): string {
   const g = gcdInt(numerator, denominator) || 1;
   const p = numerator / g;
   const q = denominator / g;
-  return q === 1 ? String(p) : `\\frac{${p}}{${q}}`;
-}
-
-function reducedText(numerator: number, denominator: number): string {
-  const g = gcdInt(numerator, denominator) || 1;
-  const p = numerator / g;
-  const q = denominator / g;
+  if (q === 1) return String(p);
+  if (p < 0) return `-\\frac{${-p}}{${q}}`;
   return `\\frac{${p}}{${q}}`;
 }
 
-function buildParams(generator: () => number[][]): number[][] {
-  return generator();
+function modPow(base: number, exponent: number, modulus: number): number {
+  let result = 1 % modulus;
+  let factor = ((base % modulus) + modulus) % modulus;
+  let power = exponent;
+  while (power > 0) {
+    if (power % 2 === 1) result = (result * factor) % modulus;
+    factor = (factor * factor) % modulus;
+    power = Math.floor(power / 2);
+  }
+  return result;
 }
 
-/* ---------- 1. Théorème de Pythagore ---------- */
+function multiplicativeOrder(base: number, modulus: number): number {
+  let value = base % modulus;
+  let order = 1;
+  while (value !== 1 && order <= modulus) {
+    value = (value * base) % modulus;
+    order += 1;
+  }
+  return order;
+}
 
-const pythagoreParams = buildParams(() => {
-  const triples: Array<[number, number, number]> = [
-    [3, 4, 5],
-    [5, 12, 13],
-    [8, 15, 17],
-    [7, 24, 25],
-    [9, 40, 41],
-    [20, 21, 29],
-    [12, 35, 37],
-    [11, 60, 61],
-    [28, 45, 53],
-    [33, 56, 65],
-    [16, 63, 65],
-    [48, 55, 73],
-    [13, 84, 85],
-    [36, 77, 85],
-    [39, 80, 89],
-    [65, 72, 97],
-  ];
-  const list: number[][] = [];
-  for (const [a, b, c] of triples) {
-    for (const k of [1, 2, 3]) {
-      list.push([a * k, b * k, c * k]);
+function binomial(n: number, k: number): number {
+  if (k < 0 || k > n) return 0;
+  let result = 1;
+  for (let i = 1; i <= Math.min(k, n - k); i += 1) {
+    result = (result * (n - i + 1)) / i;
+  }
+  return Math.round(result);
+}
+
+function vpFactorial(n: number, p: number): number {
+  let total = 0;
+  let power = p;
+  while (power <= n) {
+    total += Math.floor(n / power);
+    power *= p;
+  }
+  return total;
+}
+
+function derangements(n: number): number {
+  if (n === 0) return 1;
+  if (n === 1) return 0;
+  let dPrev = 0; // D_1
+  let dCurr = 1; // D_2
+  for (let k = 3; k <= n; k += 1) {
+    const next = (k - 1) * (dCurr + dPrev);
+    dPrev = dCurr;
+    dCurr = next;
+  }
+  return dCurr;
+}
+
+function modInverse(a: number, m: number): number {
+  let t = 0;
+  let newT = 1;
+  let r = m;
+  let newR = a % m;
+  while (newR !== 0) {
+    const q = Math.floor(r / newR);
+    [t, newT] = [newT, t - q * newT];
+    [r, newR] = [newR, r - q * newR];
+  }
+  return ((t % m) + m) % m;
+}
+
+function latticePoints(radius: number): number {
+  let count = 0;
+  for (let x = -radius; x <= radius; x += 1) {
+    for (let y = -radius; y <= radius; y += 1) {
+      if (x * x + y * y <= radius * radius) count += 1;
     }
   }
-  return list.slice(0, 36);
-});
+  return count;
+}
 
-const pythagoreFamily: PuzzleFamily = {
-  slug: 'pythagore',
-  params: pythagoreParams,
+/** Renders integer polynomial terms such as "3x^2 - 2x + 1". */
+function polyText(terms: ReadonlyArray<readonly [number, string]>): string {
+  let out = '';
+  for (const [coef, body] of terms) {
+    if (coef === 0) continue;
+    const abs = Math.abs(coef);
+    const sign = coef < 0 ? ' - ' : out ? ' + ' : '';
+    const num = body && abs === 1 ? '' : String(abs);
+    out += `${sign}${num}${body}`;
+  }
+  return out || '0';
+}
+
+function countPositiveSolutions(a: number, b: number, n: number): number {
+  let count = 0;
+  for (let x = 1; a * x < n; x += 1) {
+    const rest = n - a * x;
+    if (rest > 0 && rest % b === 0) count += 1;
+  }
+  return count;
+}
+
+function firstPositiveX(a: number, b: number, n: number): number {
+  for (let x = 1; x <= b; x += 1) {
+    const rest = n - a * x;
+    if (rest > 0 && rest % b === 0) return x;
+  }
+  return 1;
+}
+
+/* ---------- 1. Reste d'une grande puissance ---------- */
+
+const moduloParams: number[][] = [];
+for (const m of [7, 9, 11, 13, 17, 19]) {
+  for (const a of [2, 3, 4, 5, 7, 8]) {
+    if (gcdInt(a, m) !== 1) continue;
+    for (const n of [100, 2026]) moduloParams.push([a, n, m]);
+  }
+}
+
+const moduloFamily: PuzzleFamily = {
+  slug: 'modulo-puissance',
+  params: moduloParams.slice(0, 50),
+  build: ([a, n, m], localIndex) => {
+    const remainder = modPow(a, n, m);
+    const order = multiplicativeOrder(a, m);
+    const reduced = n % order;
+    return generated('modulo-puissance', localIndex, {
+      title: 'Le reste de la grande puissance',
+      theme: 'Arithmétique',
+      difficulty: 2,
+      statement: `Quel est le reste de la division euclidienne de $${a}^{${n}}$ par $${m}$ ?`,
+      hints: [
+        `Les puissances de $${a}$ modulo $${m}$ forment un cycle : calcule-les jusqu’à retomber sur $1$.`,
+        `Cherche le plus petit entier $T \\ge 1$ tel que $${a}^T \\equiv 1 \\pmod{${m}}$.`,
+        `Écris $${n} = qT + r$ avec $0 \\le r < T$. Alors $${a}^{${n}} \\equiv ${a}^r \\pmod{${m}}$.`,
+      ],
+      answer: String(remainder),
+      answerNote: `Donne un entier entre 0 et ${m - 1}.`,
+      explanation: `L’ordre de $${a}$ modulo $${m}$ est $T = ${order}$ : $${a}^{${order}} \\equiv 1 \\pmod{${m}}$. Comme $${n} = ${Math.floor(n / order)} \\times ${order} + ${reduced}$, on a $${a}^{${n}} \\equiv ${a}^{${reduced}} \\equiv ${remainder} \\pmod{${m}}$.`,
+    });
+  },
+};
+
+/* ---------- 2. Équation diophantienne ---------- */
+
+const diophantienneParams: number[][] = [];
+for (const [a, b] of [
+  [2, 3],
+  [2, 5],
+  [3, 4],
+  [3, 5],
+  [3, 7],
+  [4, 5],
+  [2, 7],
+  [5, 6],
+]) {
+  for (const n of [47, 60, 75, 84, 96, 105, 120, 135, 150, 168]) {
+    if (countPositiveSolutions(a, b, n) >= 2) diophantienneParams.push([a, b, n]);
+  }
+}
+
+const diophantienneFamily: PuzzleFamily = {
+  slug: 'diophantienne',
+  params: diophantienneParams.slice(0, 46),
+  build: ([a, b, n], localIndex) => {
+    const answer = countPositiveSolutions(a, b, n);
+    const x0 = firstPositiveX(a, b, n);
+    const y0 = (n - a * x0) / b;
+    const kMax = Math.floor((y0 - 1) / a);
+    return generated('diophantienne', localIndex, {
+      title: 'L’équation diophantienne',
+      theme: 'Arithmétique',
+      difficulty: 3,
+      statement: `Combien de couples $(x, y)$ d’entiers strictement positifs vérifient l’équation $${a}x + ${b}y = ${n}$ ?`,
+      hints: [
+        `Comme $${a}$ et $${b}$ sont premiers entre eux, la congruence $${a}x \\equiv ${n} \\pmod{${b}}$ détermine $x$ modulo $${b}$.`,
+        `Trouve une première solution positive $(x_0, y_0)$. Toutes les solutions s’écrivent alors $x = x_0 + ${b}k$ et $y = y_0 - ${a}k$.`,
+        `Compte les entiers $k \\ge 0$ pour lesquels $y_0 - ${a}k$ reste strictement positif.`,
+      ],
+      answer: String(answer),
+      answerNote: 'Donne un nombre entier.',
+      explanation: `En résolvant $${a}x \\equiv ${n} \\pmod{${b}}$, on trouve $x \\equiv ${x0} \\pmod{${b}}$, d’où la première solution positive $(x_0, y_0) = (${x0}, ${y0})$. Les solutions positives s’écrivent $x = ${x0} + ${b}k$ et $y = ${y0} - ${a}k$. La condition $y > 0$ donne $0 \\le k \\le ${kMax}$, soit ${answer} couples.`,
+    });
+  },
+};
+
+/* ---------- 3. Racines et inverses (relations de Viète) ---------- */
+
+const vieteParams: number[][] = [];
+for (let a = 1; a <= 7; a += 1) {
+  for (let b = a; b <= 7; b += 1) {
+    for (let c = b; c <= 7; c += 1) {
+      vieteParams.push([a, b, c]);
+    }
+  }
+}
+
+const vieteFamily: PuzzleFamily = {
+  slug: 'viete',
+  params: vieteParams.slice(0, 48),
   build: ([a, b, c], localIndex) => {
-    const difficulty: PuzzleDifficulty = 1;
-    return generated('pythagore', localIndex, {
-      title: 'Le triangle rectangle',
-      theme: 'Géométrie',
-      difficulty,
-      statement: `Un triangle rectangle a des côtés de l’angle droit de ${a} cm et ${b} cm. Quelle est la longueur exacte de son hypoténuse, en centimètres ?`,
-      hints: [
-        'Le triangle est rectangle : quel théorème relie les trois côtés ?',
-        `Additionne les carrés des deux côtés de l’angle droit : $${a}^2 + ${b}^2$.`,
-        'Prends la racine carrée de la somme obtenue : le résultat est un entier.',
-      ],
-      answer: String(c),
-      answerNote: 'Donne un nombre entier.',
-      explanation: `D’après le théorème de Pythagore, $h^2 = ${a}^2 + ${b}^2 = ${a * a} + ${b * b} = ${c * c}$, donc $h = ${c}$ cm.`,
-    });
-  },
-};
-
-/* ---------- 2. Somme et produit ---------- */
-
-const sommeCarresParams = buildParams(() => {
-  const list: number[][] = [];
-  for (let x = 2; x <= 10; x += 1) {
-    for (let y = x + 1; y <= 13; y += 1) {
-      list.push([x, y]);
-    }
-  }
-  return list.slice(0, 48);
-});
-
-const sommeCarresFamily: PuzzleFamily = {
-  slug: 'somme-produit',
-  params: sommeCarresParams,
-  build: ([x, y], localIndex) => {
-    const sum = x + y;
-    const product = x * y;
-    return generated('somme-produit', localIndex, {
-      title: 'Somme et produit',
+    const sum = a + b + c;
+    const pairSum = a * b + a * c + b * c;
+    const product = a * b * c;
+    const polynomial = polyText([
+      [1, 'x^3'],
+      [-sum, 'x^2'],
+      [pairSum, 'x'],
+      [-product, ''],
+    ]);
+    const answer = fractionLatex(pairSum, product);
+    return generated('viete', localIndex, {
+      title: 'Les racines et leurs inverses',
       theme: 'Algèbre',
       difficulty: 2,
-      statement: `Deux nombres entiers positifs ont pour somme ${sum} et pour produit ${product}. Quelle est la somme de leurs carrés ?`,
+      statement: `Les trois racines du polynôme $P(x) = ${polynomial}$ sont $r_1$, $r_2$ et $r_3$. Quelle est la valeur exacte de $\\frac{1}{r_1} + \\frac{1}{r_2} + \\frac{1}{r_3}$ ?`,
       hints: [
-        '$x^2+y^2$ se calcule à partir de $(x+y)^2$ et de $xy$.',
-        `Développe $(x+y)^2 = x^2 + 2xy + y^2$. Remplace $x+y$ par ${sum} et $xy$ par ${product}.`,
-        `Calcule $${sum}^2 - 2 \\times ${product}$.`,
+        'Développe $(x - r_1)(x - r_2)(x - r_3)$ et compare les coefficients avec ceux de $P(x)$.',
+        'Tu lis ainsi $r_1 + r_2 + r_3$, $r_1r_2 + r_1r_3 + r_2r_3$ et $r_1r_2r_3$ dans les coefficients de $P$.',
+        'Mets les trois inverses au même dénominateur : $\\frac{1}{r_1} + \\frac{1}{r_2} + \\frac{1}{r_3} = \\frac{r_1r_2 + r_1r_3 + r_2r_3}{r_1r_2r_3}$.',
       ],
-      answer: String(x * x + y * y),
-      answerNote: 'Donne un nombre entier.',
-      explanation: `$x^2+y^2 = (x+y)^2 - 2xy = ${sum}^2 - 2 \\times ${product} = ${sum * sum} - ${2 * product} = ${x * x + y * y}$.`,
+      answer,
+      answerNote: 'Donne la valeur exacte (fraction ou entier).',
+      explanation: `Par les relations de Viète, $r_1 + r_2 + r_3 = ${sum}$, $r_1r_2 + r_1r_3 + r_2r_3 = ${pairSum}$ et $r_1r_2r_3 = ${product}$. Donc $\\frac{1}{r_1} + \\frac{1}{r_2} + \\frac{1}{r_3} = \\frac{${pairSum}}{${product}} = ${answer}$ (les racines sont ${a}, ${b} et ${c}).`,
     });
   },
 };
 
-/* ---------- 3. Restes et congruences ---------- */
+/* ---------- 4. Équation exponentielle ---------- */
 
-const chinoisParams = buildParams(() => {
-  const moduli: Array<[number, number]> = [
-    [3, 4],
-    [3, 5],
-    [4, 5],
-    [3, 7],
-    [4, 7],
-    [5, 7],
-    [5, 8],
-    [7, 8],
-    [5, 9],
-    [7, 9],
-    [8, 9],
-    [4, 9],
-  ];
-  const list: number[][] = [];
-  for (const [m1, m2] of moduli) {
-    for (let r1 = 1; r1 < m1; r1 += 1) {
-      for (let r2 = 1; r2 < m2; r2 += 1) {
-        list.push([m1, m2, r1, r2]);
+const expLogParams: number[][] = [];
+for (const base of [2, 3, 5]) {
+  for (let p = 0; p <= 5; p += 1) {
+    for (let q = p + 1; q <= 6; q += 1) {
+      expLogParams.push([base, p, q]);
+    }
+  }
+}
+
+const expLogFamily: PuzzleFamily = {
+  slug: 'equation-exponentielle',
+  params: expLogParams.slice(0, 48),
+  build: ([base, p, q], localIndex) => {
+    const root1 = base ** p;
+    const root2 = base ** q;
+    const sum = root1 + root2;
+    const product = root1 * root2;
+    return generated('equation-exponentielle', localIndex, {
+      title: 'L’équation exponentielle',
+      theme: 'Analyse',
+      difficulty: 2,
+      statement: `Quelle est la somme des solutions réelles de l’équation $${base * base}^x - ${sum} \\cdot ${base}^x + ${product} = 0$ ?`,
+      hints: [
+        `Pose $X = ${base}^x$. L’équation devient une équation du second degré en $X$.`,
+        `Le trinôme $X^2 - ${sum}X + ${product}$ se factorise avec les racines $X = ${root1}$ et $X = ${root2}$.`,
+        `Reviens à $x$ en résolvant $${base}^x = ${root1}$ puis $${base}^x = ${root2}$, et additionne les deux valeurs trouvées.`,
+      ],
+      answer: String(p + q),
+      answerNote: 'Donne un nombre entier.',
+      explanation: `Avec $X = ${base}^x$, on obtient $X^2 - ${sum}X + ${product} = (X - ${root1})(X - ${root2}) = 0$. Donc $${base}^x = ${root1} = ${base}^{${p}}$ ou $${base}^x = ${root2} = ${base}^{${q}}$, d’où $x = ${p}$ ou $x = ${q}$. Leur somme vaut $${p} + ${q} = ${p + q}$.`,
+    });
+  },
+};
+
+/* ---------- 5. Intégrale d'un polynôme ---------- */
+
+const integraleParams: number[][] = [];
+for (const a of [1, 2, 3]) {
+  for (const p of [1, 2, 3, 4]) {
+    for (const q of [0, 1, 2, -1, -2]) {
+      for (const r of [0, 1, -1, 2, -2]) {
+        const numerator = 2 * p * a ** 3 + 3 * q * a ** 2 + 6 * r * a;
+        if (numerator > 0) integraleParams.push([a, p, q, r]);
       }
     }
   }
-  return list.slice(0, 48);
-});
+}
 
-const chinoisFamily: PuzzleFamily = {
-  slug: 'restes',
-  params: chinoisParams,
-  build: ([m1, m2, r1, r2], localIndex) => {
-    let answer = 0;
-    for (let n = 1; n <= m1 * m2; n += 1) {
-      if (n % m1 === r1 && n % m2 === r2) {
-        answer = n;
-        break;
-      }
-    }
-    return generated('restes', localIndex, {
-      title: 'Les deux restes',
-      theme: 'Arithmétique',
+const integraleFamily: PuzzleFamily = {
+  slug: 'integrale-polynome',
+  params: integraleParams.slice(0, 48),
+  build: ([a, p, q, r], localIndex) => {
+    const numerator = 2 * p * a ** 3 + 3 * q * a ** 2 + 6 * r * a;
+    const answer = fractionLatex(numerator, 6);
+    const integrand = polyText([
+      [p, 'x^2'],
+      [q, 'x'],
+      [r, ''],
+    ]);
+    const primParts = [`\\frac{${p}}{3}x^3`];
+    if (q !== 0) primParts.push(`${q < 0 ? '-' : '+'} \\frac{${Math.abs(q)}}{2}x^2`);
+    if (r !== 0) primParts.push(`${r < 0 ? '-' : '+'} ${Math.abs(r)}x`);
+    const primitive = primParts.join(' ');
+    return generated('integrale-polynome', localIndex, {
+      title: 'L’intégrale du jour',
+      theme: 'Analyse',
       difficulty: 2,
-      statement: `Quel est le plus petit entier positif qui laisse un reste de ${r1} dans la division par ${m1} et un reste de ${r2} dans la division par ${m2} ?`,
+      statement: `Calcule la valeur exacte de l’intégrale $\\displaystyle\\int_0^{${a}} \\left(${integrand}\\right)\\,dx$.`,
       hints: [
-        `Écris les nombres qui laissent un reste de ${r1} dans la division par ${m1} : ${r1}, ${r1 + m1}, ${r1 + 2 * m1}, …`,
-        `Cherche le premier d’entre eux dont le reste dans la division par ${m2} vaut ${r2}.`,
-        `Tu peux aussi écrire ce nombre sous la forme ${r1} + ${m1}k et tester de petites valeurs de k.`,
+        'Une primitive de $x^2$ est $\\frac{x^3}{3}$, une primitive de $x$ est $\\frac{x^2}{2}$ et une primitive de $1$ est $x$.',
+        'Écris une primitive $F(x)$ du polynôme sous le signe intégral, terme par terme.',
+        `L’intégrale vaut $F(${a}) - F(0)$. Ici $F(0) = 0$ : calcule $F(${a})$ et simplifie la fraction.`,
       ],
-      answer: String(answer),
-      answerNote: 'Donne un nombre entier.',
-      explanation: `En testant les nombres de la forme ${r1} + ${m1}k, le premier qui laisse un reste de ${r2} dans la division par ${m2} est ${answer}.`,
+      answer,
+      answerNote: 'Donne la valeur exacte (fraction ou entier).',
+      explanation: `Une primitive est $F(x) = ${primitive}$. Donc $\\displaystyle\\int_0^{${a}} \\left(${integrand}\\right)\\,dx = F(${a}) - F(0) = ${answer}$.`,
     });
   },
 };
 
-/* ---------- 4. Chiffres inversés ---------- */
+/* ---------- 6. Probabilité conditionnelle ---------- */
 
-const chiffresParams = buildParams(() => {
-  const list: number[][] = [];
-  for (let sum = 4; sum <= 17; sum += 1) {
-    for (let diff = 1; diff <= 8; diff += 1) {
-      if ((sum - diff) % 2 !== 0) continue;
-      const a = (sum - diff) / 2;
-      const b = (sum + diff) / 2;
-      if (a < 1 || b > 9) continue;
-      list.push([sum, 9 * diff, a, b]);
-    }
-  }
-  return list.slice(0, 40);
-});
+const probaParams: number[][] = [];
+for (const k of [4, 6, 8, 10, 12]) probaParams.push([0, k]);
+for (const n of [3, 4, 5]) {
+  for (let k = 1; k < n; k += 1) probaParams.push([1, n, k]);
+}
+for (const r of [3, 4, 5, 6, 7]) {
+  for (const b of [2, 3, 4, 5, 6]) probaParams.push([2, r, b]);
+}
+for (const s of [2, 3, 4]) probaParams.push([3, s]);
 
-const chiffresFamily: PuzzleFamily = {
-  slug: 'chiffres-inverses',
-  params: chiffresParams,
-  build: ([sum, diff, a, b], localIndex) => {
-    return generated('chiffres-inverses', localIndex, {
-      title: 'Le nombre inversé',
-      theme: 'Nombres',
-      difficulty: 2,
-      statement: `Un nombre de deux chiffres a pour somme de ses chiffres ${sum}. En inversant ses deux chiffres, on obtient un nombre plus grand de ${diff}. Quel est ce nombre ?`,
-      hints: [
-        `Appelle $a$ le chiffre des dizaines et $b$ celui des unités. On a $a+b=${sum}$.`,
-        `Après inversion, le nouveau nombre vaut $10b+a$. La différence vaut $9(b-a)=${diff}$.`,
-        'Déduis $b-a$, puis résous les deux équations pour trouver $a$ et $b$.',
-      ],
-      answer: String(10 * a + b),
-      answerNote: 'Donne un nombre entier.',
-      explanation: `$9(b-a)=${diff}$, donc $b-a=${diff / 9}$. Avec $a+b=${sum}$, on trouve $a=${a}$ et $b=${b}$. Le nombre cherché est $10 \\times ${a} + ${b} = ${10 * a + b}$.`,
-    });
-  },
-};
-
-/* ---------- 5. Réservoir et fractions ---------- */
-
-const reservoirParams = buildParams(() => {
-  const capacities = [60, 80, 100, 120, 150, 180, 200, 240, 300, 360, 400, 480, 500, 600];
-  const fractions: Array<[number, number]> = [
-    [1, 10],
-    [1, 5],
-    [1, 4],
-    [3, 10],
-    [2, 5],
-    [1, 2],
-    [3, 5],
-    [2, 3],
-    [7, 10],
-    [3, 4],
-    [4, 5],
-    [9, 10],
-  ];
-  const list: number[][] = [];
-  for (const capacity of capacities) {
-    for (let i = 0; i < fractions.length; i += 1) {
-      for (let j = i + 1; j < fractions.length; j += 1) {
-        const [p1, q1] = fractions[i];
-        const [p2, q2] = fractions[j];
-        const amount1 = (capacity * p1) / q1;
-        const amount2 = (capacity * p2) / q2;
-        if (!Number.isInteger(amount1) || !Number.isInteger(amount2)) continue;
-        list.push([capacity, p1, q1, p2, q2, amount2 - amount1]);
-      }
-    }
-  }
-  return list.slice(0, 42);
-});
-
-const reservoirFamily: PuzzleFamily = {
-  slug: 'reservoir',
-  params: reservoirParams,
-  build: ([capacity, p1, q1, p2, q2, added], localIndex) => {
-    return generated('reservoir', localIndex, {
-      title: 'Le réservoir à moitié rempli',
-      theme: 'Fractions',
-      difficulty: 2,
-      statement: `Un réservoir est rempli aux ${p1}/${q1} de sa capacité. On y ajoute ${added} litres et il est alors rempli aux ${p2}/${q2}. Quelle est la capacité du réservoir, en litres ?`,
-      hints: [
-        `La fraction de capacité ajoutée est $\\frac{${p2}}{${q2}} - \\frac{${p1}}{${q1}}$.`,
-        `Cette fraction correspond à ${added} litres. Commence par calculer la fraction ajoutée.`,
-        'Divise le nombre de litres ajoutés par la fraction ajoutée.',
-      ],
-      answer: String(capacity),
-      answerNote: 'Donne un nombre entier.',
-      explanation: `La fraction ajoutée vaut $\\frac{${p2}}{${q2}} - \\frac{${p1}}{${q1}} = \\frac{${q1 * p2 - p1 * q2}}{${q1 * q2}}$. Donc la capacité est $${added} \\div \\frac{${q1 * p2 - p1 * q2}}{${q1 * q2}} = ${capacity}$ litres.`,
-    });
-  },
-};
-
-/* ---------- 6. Rencontre de deux cyclistes ---------- */
-
-const rencontreParams = buildParams(() => {
-  const speeds = [8, 10, 12, 15, 18, 20, 24, 25, 30, 35, 40];
-  const list: number[][] = [];
-  for (let i = 0; i < speeds.length; i += 1) {
-    for (let j = i + 1; j < speeds.length; j += 1) {
-      for (const hours of [1, 2, 3]) {
-        const v1 = speeds[i];
-        const v2 = speeds[j];
-        list.push([v1, v2, hours, (v1 + v2) * hours]);
-      }
-    }
-  }
-  return list.slice(0, 45);
-});
-
-const rencontreFamily: PuzzleFamily = {
-  slug: 'rencontre',
-  params: rencontreParams,
-  build: ([v1, v2, hours, distance], localIndex) => {
-    return generated('rencontre', localIndex, {
-      title: 'La rencontre',
-      theme: 'Vitesse',
-      difficulty: 1,
-      statement: `Deux cyclistes partent en même temps de deux villages distants de ${distance} km et roulent l’un vers l’autre, l’un à ${v1} km/h et l’autre à ${v2} km/h. Au bout de combien d’heures se rencontrent-ils ?`,
-      hints: [
-        `À la rencontre, la somme des distances parcourues vaut ${distance} km.`,
-        `En $t$ heures, ils parcourent ensemble $(${v1}+${v2})t$ kilomètres.`,
-        `Résous $(${v1}+${v2})t = ${distance}$.`,
-      ],
-      answer: String(hours),
-      answerNote: 'Donne la durée en heures (un entier).',
-      explanation: `Ils se rapprochent à la vitesse $${v1}+${v2}=${v1 + v2}$ km/h. La durée cherchée est $${distance} \\div ${v1 + v2} = ${hours}$ heures.`,
-    });
-  },
-};
-
-/* ---------- 7. Boules sans remise ---------- */
-
-const boulesParams = buildParams(() => {
-  const list: number[][] = [];
-  for (let red = 3; red <= 8; red += 1) {
-    for (let blue = 2; blue <= 9; blue += 1) {
-      list.push([red, blue]);
-    }
-  }
-  return list.slice(0, 36);
-});
-
-const boulesFamily: PuzzleFamily = {
-  slug: 'boules',
-  params: boulesParams,
-  build: ([red, blue], localIndex) => {
-    const numerator = red * (red - 1);
-    const denominator = (red + blue) * (red + blue - 1);
-    return generated('boules', localIndex, {
-      title: 'Les deux boules rouges',
-      theme: 'Probabilités',
-      difficulty: 2,
-      statement: `Une urne contient ${red} boules rouges et ${blue} boules bleues. On tire deux boules au hasard, sans remise. Quelle est la probabilité que les deux boules soient rouges ?`,
-      hints: [
-        `Au premier tirage, la probabilité d’une boule rouge est ${red}/${red + blue}.`,
-        'S’il reste une boule rouge de moins, quelle est la probabilité au second tirage ? Multiplie les deux probabilités.',
-        'Simplifie la fraction obtenue.',
-      ],
-      answer: fractionAnswer(numerator, denominator),
-      answerNote: 'Donne la valeur exacte (une fraction simplifiée ou non est acceptée).',
-      explanation: `La probabilité vaut $\\frac{${red}}{${red + blue}} \\times \\frac{${red - 1}}{${red + blue - 1}} = \\frac{${numerator}}{${denominator}} = ${reducedText(numerator, denominator)}$.`,
-    });
-  },
-};
-
-/* ---------- 8. Nombre de diviseurs ---------- */
-
-const diviseursParams = buildParams(() => {
-  const primes = [2, 3, 5, 7];
-  const list: number[][] = [];
-  for (let i = 0; i < primes.length; i += 1) {
-    for (let j = i + 1; j < primes.length; j += 1) {
-      for (let a = 2; a <= 4; a += 1) {
-        for (let b = 1; b <= 3; b += 1) {
-          list.push([primes[i], a, primes[j], b]);
-        }
-      }
-    }
-  }
-  return list.slice(0, 48);
-});
-
-const diviseursFamily: PuzzleFamily = {
-  slug: 'diviseurs',
-  params: diviseursParams,
-  build: ([p, a, q, b], localIndex) => {
-    const value = p ** a * q ** b;
-    const count = (a + 1) * (b + 1);
-    return generated('diviseurs', localIndex, {
-      title: 'Les diviseurs',
-      theme: 'Arithmétique',
-      difficulty: 2,
-      statement: `Combien de diviseurs positifs possède le nombre ${value} ?`,
-      hints: [
-        `Décompose ${value} en produit de facteurs premiers.`,
-        'Si $N = p^a q^b$, chaque diviseur choisit un exposant de $p$ entre $0$ et $a$, et un exposant de $q$ entre $0$ et $b$.',
-        'Multiplie le nombre de choix pour chaque nombre premier.',
-      ],
-      answer: String(count),
-      answerNote: 'Donne un nombre entier.',
-      explanation: `$${value} = ${p}^{${a}} \\times ${q}^{${b}}$. Le nombre de diviseurs vaut $(a+1)(b+1) = ${a + 1} \\times ${b + 1} = ${count}$.`,
-    });
-  },
-};
-
-/* ---------- 9. Suite arithmétique ---------- */
-
-const suiteArithParams = buildParams(() => {
-  const list: number[][] = [];
-  for (let a = 3; a <= 12; a += 1) {
-    for (let r = 2; r <= 8; r += 1) {
-      for (let n = 5; n <= 9; n += 1) {
-        list.push([a, r, n]);
-      }
-    }
-  }
-  return list.slice(0, 36);
-});
-
-const suiteArithFamily: PuzzleFamily = {
-  slug: 'suite-arithmetique',
-  params: suiteArithParams,
-  build: ([first, step, rank], localIndex) => {
-    const answer = first + (rank - 1) * step;
-    return generated('suite-arithmetique', localIndex, {
-      title: 'La suite arithmétique',
-      theme: 'Suites',
-      difficulty: 1,
-      statement: `Une suite arithmétique commence par $${first}, ${first + step}, ${first + 2 * step}, \\ldots$ Quelle est la valeur de son terme de rang ${rank} (en comptant ${first} comme premier terme) ?`,
-      hints: [
-        `Chaque terme s’obtient en ajoutant la raison ${step} au précédent.`,
-        'Le terme de rang $n$ vaut $u_1 + (n-1)r$.',
-        `Ici $u_1 = ${first}$, $r = ${step}$ et $n = ${rank}$.`,
-      ],
-      answer: String(answer),
-      answerNote: 'Donne un nombre entier.',
-      explanation: `$u_n = u_1 + (n-1)r = ${first} + ${rank - 1} \\times ${step} = ${answer}$.`,
-    });
-  },
-};
-
-/* ---------- 10. Suite géométrique ---------- */
-
-const suiteGeomParams = buildParams(() => {
-  const list: number[][] = [];
-  for (let a = 2; a <= 6; a += 1) {
-    for (let q = 2; q <= 4; q += 1) {
-      for (let n = 4; n <= 7; n += 1) {
-        list.push([a, q, n]);
-      }
-    }
-  }
-  return list.slice(0, 24);
-});
-
-const suiteGeomFamily: PuzzleFamily = {
-  slug: 'suite-geometrique',
-  params: suiteGeomParams,
-  build: ([first, ratio, rank], localIndex) => {
-    const answer = first * ratio ** (rank - 1);
-    return generated('suite-geometrique', localIndex, {
-      title: 'La suite géométrique',
-      theme: 'Suites',
-      difficulty: 1,
-      statement: `Une suite géométrique commence par $${first}, ${first * ratio}, ${first * ratio * ratio}, \\ldots$ Quelle est la valeur de son terme de rang ${rank} (en comptant ${first} comme premier terme) ?`,
-      hints: [
-        `Chaque terme s’obtient en multipliant le précédent par la raison ${ratio}.`,
-        'Le terme de rang $n$ vaut $u_1 \\times q^{n-1}$.',
-        `Ici $u_1 = ${first}$, $q = ${ratio}$ et $n = ${rank}$.`,
-      ],
-      answer: String(answer),
-      answerNote: 'Donne un nombre entier.',
-      explanation: `$u_n = u_1 \\times q^{n-1} = ${first} \\times ${ratio}^{${rank - 1}} = ${answer}$.`,
-    });
-  },
-};
-
-/* ---------- 11. Moyenne et nombre retiré ---------- */
-
-const moyenneParams = buildParams(() => {
-  const list: number[][] = [];
-  for (let count = 4; count <= 9; count += 1) {
-    for (let restAvg = 5; restAvg <= 15; restAvg += 1) {
-      for (let delta = 1; delta <= 4; delta += 1) {
-        const startAvg = restAvg + delta;
-        const removed = count * startAvg - (count - 1) * restAvg;
-        list.push([count, startAvg, restAvg, removed]);
-      }
-    }
-  }
-  return list.slice(0, 36);
-});
-
-const moyenneFamily: PuzzleFamily = {
-  slug: 'moyenne',
-  params: moyenneParams,
-  build: ([count, startAvg, restAvg, removed], localIndex) => {
-    return generated('moyenne', localIndex, {
-      title: 'Le nombre retiré',
-      theme: 'Moyennes',
-      difficulty: 2,
-      statement: `La moyenne de ${count} nombres est ${startAvg}. Après avoir retiré un nombre, la moyenne des ${count - 1} nombres restants est ${restAvg}. Quel nombre a été retiré ?`,
-      hints: [
-        `La somme des ${count} nombres de départ vaut $n \\times$ moyenne.`,
-        `La somme des nombres restants vaut ${count - 1} × ${restAvg}.`,
-        'Le nombre retiré est la différence entre ces deux sommes.',
-      ],
-      answer: String(removed),
-      answerNote: 'Donne un nombre entier.',
-      explanation: `Somme initiale : $${count} \\times ${startAvg} = ${count * startAvg}$. Somme restante : $${count - 1} \\times ${restAvg} = ${(count - 1) * restAvg}$. Le nombre retiré est $${count * startAvg} - ${(count - 1) * restAvg} = ${removed}$.`,
-    });
-  },
-};
-
-/* ---------- 12. Vitesse moyenne ---------- */
-
-const vitesseMoyenneParams = buildParams(() => {
-  const list: number[][] = [];
-  for (let v1 = 5; v1 <= 70 && list.length < 36; v1 += 1) {
-    for (let v2 = v1 + 1; v2 <= 90 && list.length < 36; v2 += 1) {
-      if ((2 * v1 * v2) % (v1 + v2) === 0) list.push([v1, v2]);
-    }
-  }
-  return list;
-});
-
-const vitesseMoyenneFamily: PuzzleFamily = {
-  slug: 'vitesse-moyenne',
-  params: vitesseMoyenneParams,
-  build: ([v1, v2], localIndex) => {
-    const answer = (2 * v1 * v2) / (v1 + v2);
-    return generated('vitesse-moyenne', localIndex, {
-      title: 'La vitesse moyenne',
-      theme: 'Vitesse',
-      difficulty: 2,
-      statement: `Un cycliste parcourt le trajet aller à ${v1} km/h, puis revient par le même chemin à ${v2} km/h. Quelle est sa vitesse moyenne sur l’aller-retour, en km/h ?`,
-      hints: [
-        'La vitesse moyenne n’est pas la moyenne des vitesses : il faut passer par les temps.',
-        'Pour une distance $d$, le temps total est $\\frac{d}{v_1}+\\frac{d}{v_2}$. La vitesse moyenne vaut $\\frac{2d}{d/v_1+d/v_2}$.',
-        'Simplifie : $\\frac{2v_1v_2}{v_1+v_2}$, puis calcule.',
-      ],
-      answer: String(answer),
-      answerNote: 'Donne un nombre entier.',
-      explanation: `La vitesse moyenne vaut $\\frac{2 \\times ${v1} \\times ${v2}}{${v1}+${v2}} = \\frac{${2 * v1 * v2}}{${v1 + v2}} = ${answer}$ km/h.`,
-    });
-  },
-};
-
-/* ---------- 13. Travail en commun ---------- */
-
-const travailParams = buildParams(() => {
-  const list: number[][] = [];
-  for (let a = 2; a <= 30 && list.length < 24; a += 1) {
-    for (let b = a + 1; b <= 60 && list.length < 24; b += 1) {
-      if ((a * b) % (a + b) === 0) list.push([a, b]);
-    }
-  }
-  return list;
-});
-
-const travailFamily: PuzzleFamily = {
-  slug: 'travail',
-  params: travailParams,
-  build: ([a, b], localIndex) => {
-    const answer = (a * b) / (a + b);
-    return generated('travail', localIndex, {
-      title: 'Le travail en commun',
-      theme: 'Débits',
-      difficulty: 2,
-      statement: `Pour repeindre une pièce, Alice met ${a} heures et Bruno met ${b} heures. S’ils travaillent ensemble au même rythme, combien d’heures leur faut-il ?`,
-      hints: [
-        'En une heure, Alice fait quelle fraction du travail ? Et Bruno ?',
-        'Ensemble, ils font donc $\\frac{1}{a} + \\frac{1}{b}$ du travail en une heure.',
-        'Le temps cherché est l’inverse de cette somme : $\\frac{ab}{a+b}$.',
-      ],
-      answer: String(answer),
-      answerNote: 'Donne la durée en heures (un entier).',
-      explanation: `En une heure, ils font $\\frac{1}{${a}} + \\frac{1}{${b}} = \\frac{${a + b}}{${a * b}}$ du travail. Il leur faut donc $\\frac{${a * b}}{${a + b}} = ${answer}$ heures.`,
-    });
-  },
-};
-
-/* ---------- 14. Pourcentage puis pourcentage inverse ---------- */
-
-const pourcentageParams = buildParams(() => {
-  const capacities = [200, 400, 500, 800, 1000, 1200, 1500, 2000];
-  const list: number[][] = [];
-  for (const price of capacities) {
-    for (const percent of [10, 20, 30, 40, 50]) {
-      list.push([price, percent]);
-    }
-  }
-  return list.slice(0, 36);
-});
-
-const pourcentageFamily: PuzzleFamily = {
-  slug: 'pourcentage',
-  params: pourcentageParams,
-  build: ([price, percent], localIndex) => {
-    const answer = (price * (10000 - percent * percent)) / 10000;
-    return generated('pourcentage', localIndex, {
-      title: 'La hausse puis la baisse',
-      theme: 'Pourcentages',
-      difficulty: 2,
-      statement: `Un article coûte ${price} euros. Son prix augmente de ${percent} %, puis diminue de ${percent} % (la baisse s’applique au prix augmenté). Quel est le prix final, en euros ?`,
-      hints: [
-        `Une hausse de ${percent} % multiplie le prix par $1 + ${percent}/100$.`,
-        `Une baisse de ${percent} % multiplie ensuite par $1 - ${percent}/100$.`,
-        'Le coefficient global est $1 - (p/100)^2$. Applique-le au prix de départ.',
-      ],
-      answer: String(answer),
-      answerNote: 'Donne un nombre entier.',
-      explanation: `Le coefficient global vaut $\\left(1+\\frac{${percent}}{100}\\right)\\left(1-\\frac{${percent}}{100}\\right) = 1 - \\frac{${percent * percent}}{10000}$. Le prix final est donc $${price} \\times ${(10000 - percent * percent) / 10000} = ${answer}$ euros.`,
-    });
-  },
-};
-
-/* ---------- 15. Rectangle : périmètre et aire ---------- */
-
-const rectangleParams = buildParams(() => {
-  const list: number[][] = [];
-  for (let a = 2; a <= 12; a += 1) {
-    for (let b = a + 1; b <= 14; b += 1) {
-      list.push([a, b]);
-    }
-  }
-  return list.slice(0, 42);
-});
-
-const rectangleFamily: PuzzleFamily = {
-  slug: 'rectangle',
-  params: rectangleParams,
-  build: ([a, b], localIndex) => {
-    const perimeter = 2 * (a + b);
-    const area = a * b;
-    return generated('rectangle', localIndex, {
-      title: 'Le rectangle caché',
-      theme: 'Géométrie',
-      difficulty: 2,
-      statement: `Un rectangle a un périmètre de ${perimeter} cm et une aire de ${area} cm². Quelle est la longueur de son plus grand côté, en centimètres ?`,
-      hints: [
-        `Le demi-périmètre vaut $a+b = ${perimeter / 2}$.`,
-        `L’aire vaut $a \\times b = ${area}$.`,
-        `Cherche deux nombres dont la somme vaut ${perimeter / 2} et le produit ${area}.`,
-      ],
-      answer: String(b),
-      answerNote: 'Donne un nombre entier.',
-      explanation: `Les côtés sont deux nombres de somme ${perimeter / 2} et de produit ${area} : ce sont ${a} et ${b}. Le plus grand côté mesure donc ${b} cm.`,
-    });
-  },
-};
-
-/* ---------- 16. Poignées de main ---------- */
-
-const poigneesParams = buildParams(() => {
-  const list: number[][] = [];
-  for (let n = 4; n <= 30; n += 1) list.push([n]);
-  return list;
-});
-
-const poigneesFamily: PuzzleFamily = {
-  slug: 'poignees',
-  params: poigneesParams,
-  build: ([n], localIndex) => {
-    const answer = (n * (n - 1)) / 2;
-    return generated('poignees', localIndex, {
-      title: 'Les poignées de main',
-      theme: 'Combinatoire',
-      difficulty: 1,
-      statement: `Lors d’une réunion, chaque personne serre la main de chaque autre personne exactement une fois. Combien de poignées de main y a-t-il en tout pour ${n} personnes ?`,
-      hints: [
-        `Chaque personne serre la main de ${n - 1} autres personnes.`,
-        `En comptant les poignées de main deux fois, on obtient $n(n-1)$.`,
-        'Divise ce produit par 2.',
-      ],
-      answer: String(answer),
-      answerNote: 'Donne un nombre entier.',
-      explanation: `Chaque personne serre ${n - 1} mains, ce qui donne $${n} \\times ${n - 1}$ en comptant chaque poignée deux fois. Il y a donc $${n} \\times ${n - 1} \\div 2 = ${answer}$ poignées de main.`,
-    });
-  },
-};
-
-/* ---------- 17. Diagonales d'un polygone ---------- */
-
-const diagonalesParams = buildParams(() => {
-  const list: number[][] = [];
-  for (let n = 5; n <= 24; n += 1) list.push([n]);
-  return list.slice(0, 20);
-});
-
-const diagonalesFamily: PuzzleFamily = {
-  slug: 'diagonales',
-  params: diagonalesParams,
-  build: ([n], localIndex) => {
-    const answer = (n * (n - 3)) / 2;
-    return generated('diagonales', localIndex, {
-      title: 'Les diagonales du polygone',
-      theme: 'Géométrie',
-      difficulty: 2,
-      statement: `Combien de diagonales possède un polygone convexe à ${n} côtés ?`,
-      hints: [
-        `De chaque sommet partent ${n - 3} diagonales (tous les sommets sauf lui-même et ses deux voisins).`,
-        'En comptant ainsi, chaque diagonale est comptée deux fois.',
-        'Divise $n(n-3)$ par 2.',
-      ],
-      answer: String(answer),
-      answerNote: 'Donne un nombre entier.',
-      explanation: `Il y a ${n} sommets et ${n - 3} diagonales par sommet, chaque diagonale étant comptée deux fois. Le nombre de diagonales est donc $${n} \\times ${n - 3} \\div 2 = ${answer}$.`,
-    });
-  },
-};
-
-/* ---------- 18. Billes de Paul et Marie ---------- */
-
-const bonbonsParams = buildParams(() => {
-  const list: number[][] = [];
-  for (let k = 2; k <= 6; k += 1) {
-    for (let mary = 3; mary <= 14; mary += 1) {
-      list.push([k, mary, (k + 1) * mary]);
-    }
-  }
-  return list.slice(0, 36);
-});
-
-const bonbonsFamily: PuzzleFamily = {
-  slug: 'billes',
-  params: bonbonsParams,
-  build: ([k, mary, total], localIndex) => {
-    return generated('billes', localIndex, {
-      title: 'Les billes de Paul et Marie',
-      theme: 'Algèbre',
-      difficulty: 1,
-      statement: `Paul a ${k} fois plus de billes que Marie. Ensemble, ils en ont ${total}. Combien de billes Marie possède-t-elle ?`,
-      hints: [
-        `Appelle $x$ le nombre de billes de Marie. Paul en a ${k}x.`,
-        `Ensemble, ils ont donc $(${k}+1)x = ${total}$.`,
-        `Divise ${total} par ${k + 1}.`,
-      ],
-      answer: String(mary),
-      answerNote: 'Donne un nombre entier.',
-      explanation: `$(${k}+1)x = ${total}$, donc $x = ${total} \\div ${k + 1} = ${mary}$. Marie possède ${mary} billes et Paul en a ${k * mary}.`,
-    });
-  },
-};
-
-/* ---------- 19. Âge dans quelques années ---------- */
-
-const ageParams = buildParams(() => {
-  const list: number[][] = [];
-  for (let k = 2; k <= 4; k += 1) {
-    for (let t = 1; t <= 6; t += 1) {
-      for (let f = 4; f <= 14; f += 1) {
-        const gap = (k - 1) * (f + t);
-        if (gap > 45) continue;
-        list.push([k, t, f, gap]);
-      }
-    }
-  }
-  return list.slice(0, 36);
-});
-
-const ageFamily: PuzzleFamily = {
-  slug: 'ages',
-  params: ageParams,
-  build: ([k, t, f, gap], localIndex) => {
-    return generated('ages', localIndex, {
-      title: 'Dans quelques années',
-      theme: 'Âges',
-      difficulty: 2,
-      statement: `Une mère a ${gap} ans de plus que sa fille. Dans ${t} ans, elle aura exactement ${k} fois l’âge de sa fille. Quel âge a la fille aujourd’hui ?`,
-      hints: [
-        `Appelle $x$ l’âge de la fille aujourd’hui. Dans ${t} ans, elle aura $x+${t}$ ans.`,
-        `La mère aura alors $x+${gap}+${t}$ ans.`,
-        `Écris l’équation $x+${gap}+${t} = ${k}(x+${t})$ et résous-la.`,
-      ],
-      answer: String(f),
-      answerNote: 'Donne un nombre entier.',
-      explanation: `$x+${gap + t} = ${k}(x+${t})$, donc $${k - 1}x = ${gap + t - k * t}$ et $x = ${f}$. La fille a ${f} ans aujourd’hui.`,
-    });
-  },
-};
-
-/* ---------- 20. Imprimantes et proportionnalité ---------- */
-
-const machinesParams = buildParams(() => {
-  const list: number[][] = [];
-  const seen = new Set<string>();
-  for (let a = 2; a <= 5 && list.length < 36; a += 1) {
-    for (let h = 2; h <= 5 && list.length < 36; h += 1) {
-      for (const rate of [4, 5, 6, 8, 10, 12]) {
-        const pages = rate * a * h;
-        for (let b = 3; b <= 6; b += 1) {
-          if (b === a) continue;
-          for (let h2 = 2; h2 <= 5; h2 += 1) {
-            const key = `${a}:${pages}:${h}:${b}:${h2}`;
-            if (seen.has(key)) continue;
-            seen.add(key);
-            list.push([a, b, h, h2, rate, pages]);
+const probaFamily: PuzzleFamily = {
+  slug: 'probabilite-conditionnelle',
+  params: probaParams.slice(0, 40),
+  build: (params, localIndex) => {
+    const kind = params[0];
+    if (kind === 0) {
+      const target = params[1];
+      let favorable = 0;
+      let evenSum = 0;
+      for (let die1 = 1; die1 <= 6; die1 += 1) {
+        for (let die2 = 1; die2 <= 6; die2 += 1) {
+          if ((die1 + die2) % 2 === 0) {
+            evenSum += 1;
+            if (die1 + die2 === target) favorable += 1;
           }
         }
       }
+      return generated('probabilite-conditionnelle', localIndex, {
+        title: 'La somme conditionnelle',
+        theme: 'Probabilités',
+        difficulty: 2,
+        statement: `On lance deux dés équilibrés à six faces. Sachant que la somme obtenue est paire, quelle est la probabilité qu’elle soit égale à $${target}$ ?`,
+        hints: [
+          'Il y a $36$ résultats équiprobables. Combien donnent une somme paire ?',
+          `Compte les couples $(a, b)$ de $\\{1, \\ldots, 6\\}^2$ dont la somme vaut $${target}$.`,
+          `La probabilité conditionnelle est le nombre de cas favorables divisé par le nombre de cas où la somme est paire (${evenSum}).`,
+        ],
+        answer: fractionLatex(favorable, evenSum),
+        answerNote: 'Donne la valeur exacte (fraction simplifiée ou non).',
+        explanation: `Parmi les $36$ résultats, $${evenSum}$ donnent une somme paire. $${favorable}$ d’entre eux donnent une somme égale à $${target}$. La probabilité conditionnelle vaut donc $\\frac{${favorable}}{${evenSum}} = ${fractionLatex(favorable, evenSum)}$.`,
+      });
     }
-  }
-  return list.slice(0, 36);
-});
-
-const machinesFamily: PuzzleFamily = {
-  slug: 'imprimantes',
-  params: machinesParams,
-  build: ([a, b, h, h2, rate, pages], localIndex) => {
-    const answer = rate * b * h2;
-    return generated('imprimantes', localIndex, {
-      title: 'Les imprimantes',
-      theme: 'Proportions',
+    if (kind === 1) {
+      const children = params[1];
+      const boys = params[2];
+      const total = 2 ** children - 1;
+      const favorable = binomial(children, boys);
+      const boyWord = boys > 1 ? 'garçons' : 'garçon';
+      return generated('probabilite-conditionnelle', localIndex, {
+        title: 'La famille conditionnelle',
+        theme: 'Probabilités',
+        difficulty: 2,
+        statement: `Un couple a ${children} enfants. Sachant qu’au moins un enfant est un garçon, quelle est la probabilité que la famille contienne exactement ${boys} ${boyWord} ?`,
+        hints: [
+          `Modélise chaque naissance par G ou F : il y a $2^{${children}}$ issues équiprobables.`,
+          `« Au moins un garçon » exclut une seule issue : il reste $2^{${children}} - 1 = ${total}$ issues possibles.`,
+          `Parmi ces issues, le nombre de familles avec exactement ${boys} ${boyWord} vaut $\\binom{${children}}{${boys}}$.`,
+        ],
+        answer: fractionLatex(favorable, total),
+        answerNote: 'Donne la valeur exacte (fraction simplifiée ou non).',
+        explanation: `Les issues « au moins un garçon » sont au nombre de $2^{${children}} - 1 = ${total}$. Celles qui contiennent exactement ${boys} ${boyWord} sont au nombre de $\\binom{${children}}{${boys}} = ${favorable}$. La probabilité vaut $\\frac{${favorable}}{${total}} = ${fractionLatex(favorable, total)}$.`,
+      });
+    }
+    if (kind === 2) {
+      const red = params[1];
+      const blue = params[2];
+      const favorable = red - 1;
+      const total = red + blue - 1;
+      return generated('probabilite-conditionnelle', localIndex, {
+        title: 'L’urne conditionnelle',
+        theme: 'Probabilités',
+        difficulty: 2,
+        statement: `Une urne contient ${red} boules rouges et ${blue} boules bleues. On tire deux boules au hasard, sans remise. Sachant que la première boule tirée est rouge, quelle est la probabilité que la seconde soit aussi rouge ?`,
+        hints: [
+          'Conditionner sur le premier tirage revient à retirer une boule rouge de l’urne.',
+          `Il reste alors ${favorable} boules rouges sur ${total} boules en tout.`,
+          'Calcule $\\frac{\\text{boules rouges restantes}}{\\text{boules restantes}}$ et simplifie la fraction.',
+        ],
+        answer: fractionLatex(favorable, total),
+        answerNote: 'Donne la valeur exacte (fraction simplifiée ou non).',
+        explanation: `Après le premier tirage rouge, l’urne contient ${favorable} boules rouges et ${blue} boules bleues, soit ${total} boules. La probabilité conditionnelle vaut $\\frac{${favorable}}{${total}} = ${fractionLatex(favorable, total)}$.`,
+      });
+    }
+    const minFace = params[1];
+    let favorable = 0;
+    for (let face = minFace; face <= 6; face += 1) {
+      if (face % 2 === 0) favorable += 1;
+    }
+    const total = 7 - minFace;
+    return generated('probabilite-conditionnelle', localIndex, {
+      title: 'Le dé conditionnel',
+      theme: 'Probabilités',
       difficulty: 2,
-      statement: `${a} imprimantes identiques impriment ${pages} pages en ${h} heures. Combien de pages impriment ${b} imprimantes identiques en ${h2} heures ?`,
+      statement: `On lance un dé équilibré à six faces. Sachant que le résultat obtenu est supérieur ou égal à $${minFace}$, quelle est la probabilité que ce résultat soit pair ?`,
       hints: [
-        'Combien de pages une seule imprimante imprime-t-elle en une heure ?',
-        `Calcule $${pages} \\div (${a} \\times ${h})$.`,
-        `Multiplie ce débit par ${b} imprimantes et par ${h2} heures.`,
+        `Il ne reste que les issues $${minFace}, \\ldots, 6$, toutes équiprobables.`,
+        `Compte combien de ces ${total} issues sont paires.`,
+        'Divise le nombre d’issues paires par le nombre d’issues restantes, puis simplifie.',
+      ],
+      answer: fractionLatex(favorable, total),
+      answerNote: 'Donne la valeur exacte (fraction simplifiée ou non).',
+      explanation: `Sachant que le résultat est supérieur ou égal à $${minFace}$, il y a ${total} issues équiprobables : $${minFace}, \\ldots, 6$. Parmi elles, ${favorable} sont paires. La probabilité vaut $\\frac{${favorable}}{${total}} = ${fractionLatex(favorable, total)}$.`,
+    });
+  },
+};
+
+/* ---------- 7. Chemins sur une grille ---------- */
+
+const cheminsParams: number[][] = [];
+for (let m = 1; m <= 8; m += 1) {
+  for (let n = m; n <= 9; n += 1) cheminsParams.push([m, n]);
+}
+
+const cheminsFamily: PuzzleFamily = {
+  slug: 'chemins-grille',
+  params: cheminsParams.slice(0, 36),
+  build: ([m, n], localIndex) => {
+    const answer = binomial(m + n, m);
+    return generated('chemins-grille', localIndex, {
+      title: 'Les chemins sur la grille',
+      theme: 'Combinatoire',
+      difficulty: 2,
+      statement: `Un robot part du point $(0 ; 0)$ et doit atteindre le point $(${m} ; ${n})$ en se déplaçant uniquement vers la droite ou vers le haut, une unité à la fois. Combien de chemins différents peut-il emprunter ?`,
+      hints: [
+        `Chaque chemin comporte exactement $${m + n}$ étapes : $${m}$ vers la droite et $${n}$ vers le haut.`,
+        `Choisir un chemin revient à choisir les positions des $${m}$ étapes vers la droite parmi les $${m + n}$ étapes.`,
+        `Calcule $\\binom{${m + n}}{${m}}$.`,
       ],
       answer: String(answer),
       answerNote: 'Donne un nombre entier.',
-      explanation: `Une imprimante imprime $${pages} \\div (${a} \\times ${h}) = ${rate}$ pages par heure. Donc ${b} imprimantes impriment $${rate} \\times ${b} \\times ${h2} = ${answer}$ pages en ${h2} heures.`,
+      explanation: `Un chemin est entièrement déterminé par la position des $${m}$ déplacements vers la droite parmi $${m + n}$ déplacements. Il y en a donc $\\binom{${m + n}}{${m}} = ${answer}$.`,
+    });
+  },
+};
+
+/* ---------- 8. Suite récurrente affine ---------- */
+
+const recurrenceParams: number[][] = [];
+for (const a of [2, 3]) {
+  for (const b of [1, 2, 3, 4, 5, 6]) {
+    for (const c of [0, 1, 2, 3]) {
+      for (const rank of [6, 7, 8]) {
+        recurrenceParams.push([a, b, c, rank]);
+      }
+    }
+  }
+}
+
+const recurrenceFamily: PuzzleFamily = {
+  slug: 'recurrence-affine',
+  params: recurrenceParams.slice(0, 44),
+  build: ([a, b, c, rank], localIndex) => {
+    let value = c;
+    for (let step = 0; step < rank; step += 1) value = a * value + b;
+    const firstPart = a ** rank * c;
+    const secondPart = (b * (a ** rank - 1)) / (a - 1);
+    return generated('recurrence-affine', localIndex, {
+      title: 'La suite récurrente',
+      theme: 'Suites',
+      difficulty: 2,
+      statement: `Une suite est définie par $u_0 = ${c}$ et $u_{n+1} = ${a}u_n + ${b}$ pour tout entier $n \\ge 0$. Quelle est la valeur de $u_{${rank}}$ ?`,
+      hints: [
+        'Calcule les premiers termes et observe la forme de la suite.',
+        `Cherche le point fixe $\\ell$ tel que $\\ell = ${a}\\ell + ${b}$, puis pose $v_n = u_n - \\ell$ : la suite $(v_n)$ est géométrique de raison $${a}$.`,
+        `Déduis-en la formule $u_n = u_0 \\times ${a}^n + ${b} \\times \\frac{${a}^n - 1}{${a} - 1}$, puis applique-la avec $n = ${rank}$.`,
+      ],
+      answer: String(value),
+      answerNote: 'Donne un nombre entier.',
+      explanation: `Le point fixe est $\\ell = \\frac{${b}}{1 - ${a}}$. La suite $(u_n - \\ell)$ est géométrique de raison $${a}$, d’où $u_{${rank}} = ${a}^{${rank}} \\times ${c} + ${b} \\times \\frac{${a}^{${rank}} - 1}{${a} - 1} = ${firstPart} + ${secondPart} = ${value}$.`,
+    });
+  },
+};
+
+/* ---------- 9. Distance d'un point à une droite ---------- */
+
+const distanceParams: number[][] = [];
+const distancePoints: ReadonlyArray<readonly [number, number]> = [
+  [0, 0],
+  [1, 1],
+  [-2, 3],
+  [3, -1],
+  [4, 2],
+  [-3, -2],
+];
+for (const c of [-11, -8, -6, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 9, 10, 12, 13]) {
+  for (const [x0, y0] of distancePoints) {
+    if (Math.abs(3 * x0 + 4 * y0 + c) > 0) distanceParams.push([x0, y0, c]);
+  }
+}
+
+const distanceFamily: PuzzleFamily = {
+  slug: 'distance-droite',
+  params: distanceParams.slice(0, 48),
+  build: ([x0, y0, c], localIndex) => {
+    const numerator = Math.abs(3 * x0 + 4 * y0 + c);
+    const answer = fractionLatex(numerator, 5);
+    const lineSign = c >= 0 ? '+' : '-';
+    return generated('distance-droite', localIndex, {
+      title: 'La distance à la droite',
+      theme: 'Géométrie analytique',
+      difficulty: 2,
+      statement: `Dans le plan muni d’un repère orthonormé, quelle est la distance exacte du point $A(${x0} ; ${y0})$ à la droite d’équation $3x + 4y ${lineSign} ${Math.abs(c)} = 0$ ?`,
+      hints: [
+        'La distance d’un point $A(x_0 ; y_0)$ à une droite $ax + by + c = 0$ vaut $\\frac{|ax_0 + by_0 + c|}{\\sqrt{a^2 + b^2}}$.',
+        `Calcule le numérateur $|3 \\times (${x0}) + 4 \\times (${y0}) + (${c})|$ et le dénominateur $\\sqrt{3^2 + 4^2}$.`,
+        'Le dénominateur vaut $5$. Divise le numérateur par $5$, puis simplifie la fraction.',
+      ],
+      answer,
+      answerNote: 'Donne la valeur exacte (fraction ou entier).',
+      explanation: `La distance vaut $\\frac{|3 \\times (${x0}) + 4 \\times (${y0}) + (${c})|}{\\sqrt{3^2 + 4^2}} = \\frac{${numerator}}{5} = ${answer}$.`,
+    });
+  },
+};
+
+/* ---------- 10. Angle double en trigonométrie ---------- */
+
+const TRIGO_TRIPLES: ReadonlyArray<readonly [number, number, number]> = [
+  [3, 4, 5],
+  [5, 12, 13],
+  [8, 15, 17],
+  [7, 24, 25],
+  [20, 21, 29],
+  [9, 40, 41],
+  [12, 35, 37],
+  [11, 60, 61],
+  [28, 45, 53],
+  [33, 56, 65],
+  [16, 63, 65],
+  [48, 55, 73],
+];
+
+const trigoParams: number[][] = [];
+for (const [legA, legB, hyp] of TRIGO_TRIPLES) {
+  for (const [opposite, adjacent] of [
+    [legA, legB],
+    [legB, legA],
+  ] as const) {
+    trigoParams.push([opposite, adjacent, hyp, 0]);
+    trigoParams.push([opposite, adjacent, hyp, 1]);
+  }
+}
+
+const trigoFamily: PuzzleFamily = {
+  slug: 'angle-double',
+  params: trigoParams.slice(0, 36),
+  build: ([s, o, c, fn], localIndex) => {
+    return generated('angle-double', localIndex, {
+      title: 'L’angle double',
+      theme: 'Trigonométrie',
+      difficulty: 2,
+      statement: `Sachant que $\\sin\\theta = \\frac{${s}}{${c}}$ avec $0 < \\theta < \\frac{\\pi}{2}$, quelle est la valeur exacte de $\\${fn === 0 ? 'cos' : 'sin'}(2\\theta)$ ?`,
+      hints:
+        fn === 0
+          ? [
+              'Utilise l’identité $\\cos(2\\theta) = 1 - 2\\sin^2\\theta$.',
+              `Calcule $\\sin^2\\theta = \\left(\\frac{${s}}{${c}}\\right)^2$, puis $1 - 2\\sin^2\\theta$.`,
+              'Mets le résultat au même dénominateur et simplifie la fraction.',
+            ]
+          : [
+              'Utilise l’identité $\\sin(2\\theta) = 2\\sin\\theta\\cos\\theta$.',
+              'Calcule d’abord $\\cos\\theta$ grâce à $\\cos^2\\theta = 1 - \\sin^2\\theta$ (l’angle est aigu, donc le cosinus est positif).',
+              'Remplace $\\sin\\theta$ et $\\cos\\theta$ dans la formule, puis simplifie la fraction.',
+            ],
+      answer:
+        fn === 0
+          ? fractionLatex(c * c - 2 * s * s, c * c)
+          : fractionLatex(2 * s * o, c * c),
+      answerNote: 'Donne la valeur exacte (fraction ou entier).',
+      explanation:
+        fn === 0
+          ? `On a $\\cos(2\\theta) = 1 - 2\\sin^2\\theta = 1 - 2\\left(\\frac{${s}}{${c}}\\right)^2 = 1 - ${fractionLatex(2 * s * s, c * c)} = ${fractionLatex(c * c - 2 * s * s, c * c)}$.`
+          : `Comme $\\theta$ est aigu, $\\cos\\theta = \\frac{${o}}{${c}}$. Donc $\\sin(2\\theta) = 2\\sin\\theta\\cos\\theta = 2 \\times \\frac{${s}}{${c}} \\times \\frac{${o}}{${c}} = ${fractionLatex(2 * s * o, c * c)}$.`,
+    });
+  },
+};
+
+/* ---------- 11. Quotient de nombres complexes ---------- */
+
+const complexeParams: number[][] = [];
+for (let a = 1; a <= 5 && complexeParams.length < 60; a += 1) {
+  for (let b = 1; b <= 5 && complexeParams.length < 60; b += 1) {
+    for (let c = 1; c <= 5 && complexeParams.length < 60; c += 1) {
+      for (let d = 1; d <= 5 && complexeParams.length < 60; d += 1) {
+        if (b * c - a * d === 0) continue;
+        complexeParams.push([a, b, c, d]);
+      }
+    }
+  }
+}
+
+const complexeFamily: PuzzleFamily = {
+  slug: 'quotient-complexe',
+  params: complexeParams.slice(0, 48),
+  build: ([a, b, c, d], localIndex) => {
+    const numerator = b * c - a * d;
+    const denominator = c * c + d * d;
+    const answer = fractionLatex(numerator, denominator);
+    const bPart = b === 1 ? 'i' : `${b}i`;
+    const dPart = d === 1 ? 'i' : `${d}i`;
+    return generated('quotient-complexe', localIndex, {
+      title: 'Le quotient complexe',
+      theme: 'Nombres complexes',
+      difficulty: 2,
+      statement: `Quelle est la partie imaginaire du nombre complexe $z = \\frac{${a} + ${bPart}}{${c} + ${dPart}}$ ?`,
+      hints: [
+        'Multiplie le numérateur et le dénominateur par le conjugué du dénominateur.',
+        `Le dénominateur devient $${c}^2 + ${d}^2$. Dans $( ${a} + ${bPart} )(${c} - ${dPart})$, la partie imaginaire vaut $bc - ad$.`,
+        `Écris $\\frac{${b} \\times ${c} - ${a} \\times ${d}}{${c}^2 + ${d}^2}$ et simplifie la fraction.`,
+      ],
+      answer,
+      answerNote: 'Donne la valeur exacte (fraction ou entier).',
+      explanation: `En multipliant par le conjugué : $\\frac{${a} + ${bPart}}{${c} + ${dPart}} = \\frac{(${a} + ${bPart})(${c} - ${dPart})}{${c}^2 + ${d}^2}$. La partie imaginaire du numérateur développé est $${b} \\times ${c} - ${a} \\times ${d} = ${numerator}$. Donc $\\operatorname{Im}(z) = \\frac{${numerator}}{${denominator}} = ${answer}$.`,
+    });
+  },
+};
+
+/* ---------- 12. Inégalité des moyennes (AM-GM) ---------- */
+
+const amgmParams: number[][] = [];
+for (let a = 1; a <= 12; a += 1) {
+  for (let b = 1; b <= 25; b += 1) {
+    if (Number.isInteger(Math.sqrt(a * b))) amgmParams.push([a, b]);
+  }
+}
+
+const amgmFamily: PuzzleFamily = {
+  slug: 'minimum-amgm',
+  params: amgmParams.slice(0, 28),
+  build: ([a, b], localIndex) => {
+    const root = Math.round(Math.sqrt(a * b));
+    const minimum = 2 * root;
+    const xEquality = fractionLatex(b, root);
+    const firstTerm = a === 1 ? 'x' : `${a}x`;
+    return generated('minimum-amgm', localIndex, {
+      title: 'Le minimum de la somme',
+      theme: 'Inégalités',
+      difficulty: 2,
+      statement: `Pour $x > 0$, quelle est la valeur minimale de $f(x) = ${firstTerm} + \\frac{${b}}{x}$ ?`,
+      hints: [
+        'Pour $x > 0$, la moyenne arithmétique de $ax$ et de $b/x$ est au moins leur moyenne géométrique.',
+        `Applique l’inégalité $ax + \\frac{b}{x} \\ge 2\\sqrt{ab}$ avec $a = ${a}$ et $b = ${b}$.`,
+        'Calcule $2\\sqrt{ab}$. L’égalité est atteinte lorsque $ax = \\frac{b}{x}$.',
+      ],
+      answer: String(minimum),
+      answerNote: 'Donne un nombre entier.',
+      explanation: `Pour $x > 0$, l’inégalité entre moyennes arithmétique et géométrique donne $${firstTerm} + \\frac{${b}}{x} \\ge 2\\sqrt{${a} \\times ${b}} = ${minimum}$. L’égalité est atteinte pour $x = \\sqrt{\\frac{${b}}{${a}}} = ${xEquality}$.`,
+    });
+  },
+};
+
+/* ---------- 13. Dérangements ---------- */
+
+const derangementsFamily: PuzzleFamily = {
+  slug: 'derangements',
+  params: [[4], [5], [6], [7], [8], [9], [10]],
+  build: ([n], localIndex) => {
+    const answer = derangements(n);
+    return generated('derangements', localIndex, {
+      title: 'Les enveloppes mélangées',
+      theme: 'Combinatoire',
+      difficulty: 3,
+      statement: `Combien de façons de placer $${n}$ lettres dans $${n}$ enveloppes numérotées, une par enveloppe, sans qu’aucune lettre ne soit dans l’enveloppe portant son numéro ?`,
+      hints: [
+        `Note $D_n$ le nombre de dérangements de $${n}$ objets.`,
+        'Les dérangements vérifient la récurrence $D_n = (n-1)(D_{n-1} + D_{n-2})$, avec $D_1 = 0$ et $D_2 = 1$.',
+        `Calcule successivement $D_3, D_4, \\ldots$ jusqu’à $D_{${n}}$.`,
+      ],
+      answer: String(answer),
+      answerNote: 'Donne un nombre entier.',
+      explanation: `Avec $D_1 = 0$, $D_2 = 1$ et $D_n = (n-1)(D_{n-1} + D_{n-2})$, on obtient $D_{${n}} = ${answer}$.`,
+    });
+  },
+};
+
+/* ---------- 14. Inverse modulaire ---------- */
+
+const inverseParams: number[][] = [];
+for (let m = 7; m <= 30 && inverseParams.length < 80; m += 1) {
+  for (let a = 2; a < m && inverseParams.length < 80; a += 1) {
+    if (gcdInt(a, m) === 1) inverseParams.push([a, m]);
+  }
+}
+
+const inverseFamily: PuzzleFamily = {
+  slug: 'inverse-modulaire',
+  params: inverseParams.slice(0, 40),
+  build: ([a, m], localIndex) => {
+    const inverse = modInverse(a, m);
+    const k = (a * inverse - 1) / m;
+    return generated('inverse-modulaire', localIndex, {
+      title: 'L’inverse modulo',
+      theme: 'Arithmétique',
+      difficulty: 3,
+      statement: `Quel entier $x$, compris entre $1$ et $${m - 1}$, vérifie la congruence $${a}x \\equiv 1 \\pmod{${m}}$ ?`,
+      hints: [
+        `Cherche un entier $k \\ge 0$ tel que $${a}x = 1 + ${m}k$.`,
+        `Alors $x = \\frac{1 + ${m}k}{${a}}$ : teste les valeurs de $k$ jusqu’à obtenir un entier.`,
+        `Vérifie enfin que $1 \\le x \\le ${m - 1}$ ; c’est le seul entier possible dans cet intervalle.`,
+      ],
+      answer: String(inverse),
+      answerNote: `Donne un entier entre 1 et ${m - 1}.`,
+      explanation: `On a $${a} \\times ${inverse} = 1 + ${m} \\times ${k}$. Donc $${a}x \\equiv 1 \\pmod{${m}}$ pour $x = ${inverse}$, et c’est le seul entier compris entre $1$ et $${m - 1}$.`,
+    });
+  },
+};
+
+/* ---------- 15. Aire d'un triangle (Héron) ---------- */
+
+const HERON_TRIANGLES: ReadonlyArray<readonly [number, number, number]> = [
+  [13, 14, 15],
+  [4, 13, 15],
+  [5, 5, 6],
+  [5, 5, 8],
+  [6, 25, 29],
+  [17, 25, 28],
+  [7, 15, 20],
+  [9, 10, 17],
+  [3, 25, 26],
+  [17, 25, 26],
+  [25, 25, 14],
+  [13, 13, 10],
+  [10, 10, 12],
+  [15, 15, 18],
+  [13, 20, 21],
+  [29, 29, 42],
+];
+
+const heronFamily: PuzzleFamily = {
+  slug: 'heron',
+  params: HERON_TRIANGLES.map(([a, b, c]) => [a, b, c]),
+  build: ([a, b, c], localIndex) => {
+    const semi = (a + b + c) / 2;
+    const square = semi * (semi - a) * (semi - b) * (semi - c);
+    const area = Math.round(Math.sqrt(square));
+    return generated('heron', localIndex, {
+      title: 'L’aire par Héron',
+      theme: 'Géométrie',
+      difficulty: 2,
+      statement: `Un triangle a des côtés de longueurs $${a}$, $${b}$ et $${c}$. Quelle est son aire exacte, en unités d’aire ?`,
+      hints: [
+        'Calcule d’abord le demi-périmètre $s = \\frac{a+b+c}{2}$.',
+        'Utilise la formule de Héron : $\\mathcal{A} = \\sqrt{s(s-a)(s-b)(s-c)}$.',
+        `Calcule le produit sous la racine avec $s = ${semi}$, puis prends sa racine carrée.`,
+      ],
+      answer: String(area),
+      answerNote: 'Donne un nombre entier.',
+      explanation: `Le demi-périmètre vaut $s = ${semi}$. La formule de Héron donne $\\mathcal{A} = \\sqrt{${semi} \\times ${semi - a} \\times ${semi - b} \\times ${semi - c}} = \\sqrt{${square}} = ${area}$.`,
+    });
+  },
+};
+
+/* ---------- 16. Série géométrique ---------- */
+
+const serieParams: number[][] = [];
+for (let q = 2; q <= 9; q += 1) {
+  for (let p = 1; p < q; p += 1) {
+    if (gcdInt(p, q) !== 1) continue;
+    serieParams.push([p, q, 0]);
+    serieParams.push([p, q, 1]);
+  }
+}
+
+const serieFamily: PuzzleFamily = {
+  slug: 'serie-geometrique',
+  params: serieParams.slice(0, 36),
+  build: ([p, q, start], localIndex) => {
+    const answer = start === 0 ? fractionLatex(q, q - p) : fractionLatex(p, q - p);
+    const startLabel = start === 0 ? 'n=0' : 'n=1';
+    return generated('serie-geometrique', localIndex, {
+      title: 'La série géométrique',
+      theme: 'Analyse',
+      difficulty: 2,
+      statement: `Quelle est la valeur exacte de la somme infinie $\\displaystyle\\sum_{${startLabel}}^{+\\infty} \\left(\\frac{${p}}{${q}}\\right)^n$ ?`,
+      hints: [
+        `C’est une série géométrique de raison $r = \\frac{${p}}{${q}}$, et $|r| < 1$.`,
+        'Pour $|r| < 1$, on a $\\sum_{n=0}^{+\\infty} r^n = \\frac{1}{1-r}$.',
+        start === 0
+          ? 'Remplace $r$ par la fraction de l’énoncé et simplifie.'
+          : 'La somme commence à $n = 1$ : utilise $\\sum_{n=1}^{+\\infty} r^n = \\frac{r}{1-r}$, puis simplifie.',
+      ],
+      answer,
+      answerNote: 'Donne la valeur exacte (fraction ou entier).',
+      explanation:
+        start === 0
+          ? `Avec $r = \\frac{${p}}{${q}}$, la somme vaut $\\frac{1}{1 - r} = \\frac{${q}}{${q - p}} = ${answer}$.`
+          : `Avec $r = \\frac{${p}}{${q}}$, la somme vaut $\\frac{r}{1 - r} = \\frac{${p}}{${q - p}} = ${answer}$.`,
+    });
+  },
+};
+
+/* ---------- 17. Coefficient binominal ---------- */
+
+const binomeParams: number[][] = [];
+for (let n = 4; n <= 9; n += 1) {
+  for (let k = 1; k < n; k += 1) {
+    for (const a of [1, 2]) {
+      for (const b of [2, 3]) binomeParams.push([n, k, a, b]);
+    }
+  }
+}
+
+const binomeFamily: PuzzleFamily = {
+  slug: 'coefficient-binome',
+  params: binomeParams.slice(0, 40),
+  build: ([n, k, a, b], localIndex) => {
+    const choose = binomial(n, k);
+    const answer = choose * a ** (n - k) * b ** k;
+    return generated('coefficient-binome', localIndex, {
+      title: 'Le coefficient du binôme',
+      theme: 'Algèbre',
+      difficulty: 2,
+      statement: `Quel est le coefficient de $x^{${k}}$ dans le développement de $(${a} + ${b}x)^{${n}}$ ?`,
+      hints: [
+        `Le terme en $x^k$ du binôme $(a + bx)^{${n}}$ vaut $\\binom{${n}}{k} a^{${n}-k} (bx)^k$.`,
+        `Calcule $\\binom{${n}}{${k}}$, puis ${a}^{${n - k}} et ${b}^{${k}}.`,
+        'Multiplie les trois facteurs obtenus.',
+      ],
+      answer: String(answer),
+      answerNote: 'Donne un nombre entier.',
+      explanation: `Le terme en $x^{${k}}$ vaut $\\binom{${n}}{${k}} \\times ${a}^{${n - k}} \\times ${b}^{${k}} = ${choose} \\times ${a ** (n - k)} \\times ${b ** k} = ${answer}$.`,
+    });
+  },
+};
+
+/* ---------- 18. Valuation d'une factorielle (Legendre) ---------- */
+
+const valuationNs = [
+  25, 30, 40, 50, 60, 75, 100, 120, 150, 180, 200, 240, 300, 360, 400, 500, 600, 720,
+  1000, 1200,
+];
+const valuationParams: number[][] = [];
+for (const n of valuationNs) {
+  for (const p of [2, 3, 5, 7, 11]) valuationParams.push([n, p]);
+}
+
+const valuationFamily: PuzzleFamily = {
+  slug: 'valuation-factorielle',
+  params: valuationParams.slice(0, 28),
+  build: ([n, p], localIndex) => {
+    const exponent = vpFactorial(n, p);
+    const floors: number[] = [];
+    let power = p;
+    while (power <= n) {
+      floors.push(Math.floor(n / power));
+      power *= p;
+    }
+    return generated('valuation-factorielle', localIndex, {
+      title: 'L’exposant dans la factorielle',
+      theme: 'Arithmétique',
+      difficulty: 3,
+      statement: `Quel est l’exposant de $${p}$ dans la décomposition en facteurs premiers de $${n}!$ ?`,
+      hints: [
+        'Utilise la formule de Legendre : $v_p(n!) = \\lfloor n/p \\rfloor + \\lfloor n/p^2 \\rfloor + \\lfloor n/p^3 \\rfloor + \\cdots$.',
+        `Calcule les puissances successives de $${p}$ inférieures ou égales à $${n}$.`,
+        `Additionne les parties entières $\\lfloor ${n}/${p} \\rfloor$, $\\lfloor ${n}/${p * p} \\rfloor$, et ainsi de suite jusqu’à obtenir $0$.`,
+      ],
+      answer: String(exponent),
+      answerNote: 'Donne un nombre entier.',
+      explanation: `D’après la formule de Legendre, $v_{${p}}(${n}!) = ${floors.join(' + ')} = ${exponent}$.`,
+    });
+  },
+};
+
+/* ---------- 19. Points du réseau dans un disque ---------- */
+
+const reseauParams: number[][] = [];
+for (let radius = 3; radius <= 12; radius += 1) reseauParams.push([radius]);
+
+const reseauFamily: PuzzleFamily = {
+  slug: 'points-reseau',
+  params: reseauParams,
+  build: ([radius], localIndex) => {
+    const answer = latticePoints(radius);
+    return generated('points-reseau', localIndex, {
+      title: 'Les points du réseau',
+      theme: 'Géométrie arithmétique',
+      difficulty: 3,
+      statement: `Combien de points $(x ; y)$ à coordonnées entières vérifient $x^2 + y^2 \\le ${radius}^2$ ?`,
+      hints: [
+        `Pour chaque entier $x$ compris entre $-${radius}$ et $${radius}$, compte les entiers $y$ tels que $y^2 \\le ${radius * radius} - x^2$.`,
+        `Pour un $x$ fixé, $y$ peut aller de $-\\lfloor\\sqrt{${radius * radius} - x^2}\\rfloor$ à $+\\lfloor\\sqrt{${radius * radius} - x^2}\\rfloor$, ce qui donne $2\\lfloor\\sqrt{${radius * radius} - x^2}\\rfloor + 1$ valeurs.`,
+        `Additionne ces nombres pour tous les $x$ de $-${radius}$ à $${radius}$.`,
+      ],
+      answer: String(answer),
+      answerNote: 'Donne un nombre entier.',
+      explanation: `Pour chaque $x$ de $-${radius}$ à $${radius}$, le nombre de valeurs entières de $y$ est $2\\lfloor\\sqrt{${radius * radius} - x^2}\\rfloor + 1$. La somme sur tous ces $x$ donne ${answer} points.`,
+    });
+  },
+};
+
+/* ---------- 20. Espérance d'un gain net ---------- */
+
+const esperanceParams: number[][] = [];
+for (const faces of [4, 6, 8, 10, 12, 20]) {
+  for (const price of [1, 2, 3, 4, 5]) esperanceParams.push([faces, price]);
+}
+
+const esperanceFamily: PuzzleFamily = {
+  slug: 'esperance-gain',
+  params: esperanceParams,
+  build: ([faces, price], localIndex) => {
+    const average = fractionLatex(faces + 1, 2);
+    const answer = fractionLatex(faces + 1 - 2 * price, 2);
+    const priceWord = price > 1 ? 'euros' : 'euro';
+    return generated('esperance-gain', localIndex, {
+      title: 'L’espérance du gain',
+      theme: 'Probabilités',
+      difficulty: 2,
+      statement: `On lance un dé équilibré à ${faces} faces numérotées de $1$ à $${faces}$. On reçoit en euros le résultat obtenu et on paie $${price}$ ${priceWord} pour jouer. Quelle est l’espérance exacte du gain net, en euros ?`,
+      hints: [
+        `L’espérance du résultat est la moyenne des $${faces}$ entiers de $1$ à $${faces}$, chacun avec la probabilité $\\frac{1}{${faces}}$.`,
+        `La moyenne des entiers de $1$ à $n$ vaut $\\frac{n+1}{2}$. Ici elle vaut $\\frac{${faces + 1}}{2}$.`,
+        `Le gain net retire $${price}$ ${priceWord} du résultat : soustrais $${price}$ à l’espérance du résultat.`,
+      ],
+      answer,
+      answerNote: 'Donne la valeur exacte en euros (fraction ou entier).',
+      explanation: `L’espérance du résultat est $\\frac{1 + ${faces}}{2} = ${average}$. Le gain net retire $${price}$ ${priceWord} : $${average} - ${price} = ${answer}$ euro${answer === '1' || answer === '-1' ? '' : 's'} d’espérance.`,
     });
   },
 };
@@ -818,26 +972,26 @@ const machinesFamily: PuzzleFamily = {
 /* ---------- Catalogue ---------- */
 
 const FAMILIES: PuzzleFamily[] = [
-  pythagoreFamily,
-  sommeCarresFamily,
-  chinoisFamily,
-  chiffresFamily,
-  reservoirFamily,
-  rencontreFamily,
-  boulesFamily,
-  diviseursFamily,
-  suiteArithFamily,
-  suiteGeomFamily,
-  moyenneFamily,
-  vitesseMoyenneFamily,
-  travailFamily,
-  pourcentageFamily,
-  rectangleFamily,
-  poigneesFamily,
-  diagonalesFamily,
-  bonbonsFamily,
-  ageFamily,
-  machinesFamily,
+  moduloFamily,
+  diophantienneFamily,
+  vieteFamily,
+  expLogFamily,
+  integraleFamily,
+  probaFamily,
+  cheminsFamily,
+  recurrenceFamily,
+  distanceFamily,
+  trigoFamily,
+  complexeFamily,
+  amgmFamily,
+  derangementsFamily,
+  inverseFamily,
+  heronFamily,
+  serieFamily,
+  binomeFamily,
+  valuationFamily,
+  reseauFamily,
+  esperanceFamily,
 ];
 
 interface PuzzleCatalogEntry {

@@ -27,6 +27,25 @@ export function KeyIcon() {
   );
 }
 
+export function BellIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+      <path
+        d="M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15l1.5-2z"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M10 20.5a2.2 2.2 0 004 0"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 export function LockIcon() {
   return (
     <svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true">

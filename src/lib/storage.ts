@@ -1,6 +1,15 @@
 import type { ActivityId, ChatMessage } from '../types';
+import {
+  DEFAULT_REMINDER,
+  isValidTime,
+  type ReminderSettings,
+} from './reminder';
+import type { ProviderId } from './providers';
 
+/** Kept under the old name so existing saved keys are reused. */
 const KEY_STORAGE = 'daily-integral:openrouter-key';
+const PROVIDER_STORAGE = 'daily-integral:provider';
+const REMINDER_STORAGE = 'daily-integral:rappel';
 const CHAT_PREFIX = 'daily-integral:chat:';
 const ACTIVITY_PREFIX = 'daily-integral:defi:';
 const PLUME_GOAL_STORAGE = 'daily-integral:plume:objectif';
@@ -51,6 +60,76 @@ export function removeStoredKey(): void {
     window.localStorage.removeItem(LEGACY_PLUME_KEY_STORAGE);
   } catch {
     // Nothing to clean up if storage is unavailable.
+  }
+}
+
+/* ---------- Provider (DeepSeek or OpenRouter) ---------- */
+
+export function getStoredProvider(): ProviderId | null {
+  try {
+    const value = window.localStorage.getItem(PROVIDER_STORAGE);
+    return value === 'deepseek' || value === 'openrouter' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredProvider(provider: ProviderId): void {
+  try {
+    window.localStorage.setItem(PROVIDER_STORAGE, provider);
+  } catch {
+    // The provider still works for this session when storage is unavailable.
+  }
+}
+
+export function removeStoredProvider(): void {
+  try {
+    window.localStorage.removeItem(PROVIDER_STORAGE);
+  } catch {
+    // Nothing to clean up if storage is unavailable.
+  }
+}
+
+/* ---------- Daily reminder ---------- */
+
+function parseReminder(raw: string | null): ReminderSettings | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null) return null;
+    const candidate = parsed as Record<string, unknown>;
+    const time =
+      typeof candidate.time === 'string' && isValidTime(candidate.time)
+        ? candidate.time
+        : DEFAULT_REMINDER.time;
+    const lastNotifiedDate =
+      typeof candidate.lastNotifiedDate === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(candidate.lastNotifiedDate)
+        ? candidate.lastNotifiedDate
+        : '';
+    return { enabled: candidate.enabled === true, time, lastNotifiedDate };
+  } catch {
+    return null;
+  }
+}
+
+export function loadReminderSettings(): ReminderSettings {
+  try {
+    return parseReminder(window.localStorage.getItem(REMINDER_STORAGE)) ?? {
+      ...DEFAULT_REMINDER,
+    };
+  } catch {
+    return { ...DEFAULT_REMINDER };
+  }
+}
+
+/** Returns false when the browser refuses local storage. */
+export function saveReminderSettings(settings: ReminderSettings): boolean {
+  try {
+    window.localStorage.setItem(REMINDER_STORAGE, JSON.stringify(settings));
+    return true;
+  } catch {
+    return false;
   }
 }
 

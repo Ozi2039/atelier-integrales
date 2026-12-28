@@ -27,11 +27,13 @@ import {
   saveStoredText,
   type PlumeGoal,
 } from '../../lib/storage';
+import type { ProviderId } from '../../lib/providers';
 import { TutorRequestError } from '../../lib/tutor';
 import { CheckIcon, SparkIcon } from '../../components/Icons';
 
 interface PlumeChallengeProps {
   apiKey: string;
+  provider: ProviderId;
   onOpenKeyDialog: () => void;
 }
 
@@ -39,7 +41,11 @@ function typeLabel(type: PlumeErrorType): string {
   return type === 'autre' ? 'Erreur' : PLUME_TYPE_LABELS[type];
 }
 
-export default function PlumeChallenge({ apiKey, onOpenKeyDialog }: PlumeChallengeProps) {
+export default function PlumeChallenge({
+  apiKey,
+  provider,
+  onOpenKeyDialog,
+}: PlumeChallengeProps) {
   const [today] = useState(() => new Date());
   const dateKey = useMemo(() => toDateKey(today), [today]);
   const dateLabel = useMemo(() => formatLongDate(today), [today]);
@@ -120,6 +126,7 @@ export default function PlumeChallenge({ apiKey, onOpenKeyDialog }: PlumeChallen
     try {
       const result = await requestPlumeReport({
         apiKey,
+        provider,
         text: sourceText,
         signal: controller.signal,
       });
@@ -323,7 +330,7 @@ export default function PlumeChallenge({ apiKey, onOpenKeyDialog }: PlumeChallen
 
           {!hasKey && (
             <p className="plume-key-hint">
-              Ajoute ta clé OpenRouter pour faire vérifier ton texte.{' '}
+              Ajoute ta clé API pour faire vérifier ton texte.{' '}
               <button type="button" className="text-link" onClick={onOpenKeyDialog}>
                 Configurer la clé
               </button>

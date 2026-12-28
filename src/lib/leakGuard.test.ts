@@ -175,6 +175,7 @@ describe('client OpenRouter', () => {
     const problem = byId('fraction-qui-se-retourne');
     const reply = await askTutor({
       apiKey: 'sk-or-test',
+      provider: 'openrouter',
       problem,
       history: [userMessage],
     });
@@ -230,6 +231,7 @@ describe('client OpenRouter', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 })));
     const authPromise = askTutor({
       apiKey: 'sk-or-test',
+      provider: 'openrouter',
       problem: CURATED_PROBLEMS[0],
       history: [userMessage],
     });
@@ -240,7 +242,12 @@ describe('client OpenRouter', () => {
 
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 429 })));
     await expect(
-      askTutor({ apiKey: 'sk-or-test', problem: CURATED_PROBLEMS[0], history: [userMessage] }),
+      askTutor({
+        apiKey: 'sk-or-test',
+        provider: 'openrouter',
+        problem: CURATED_PROBLEMS[0],
+        history: [userMessage],
+      }),
     ).rejects.toMatchObject({ kind: 'rate' satisfies TutorErrorKind });
   });
 
@@ -250,14 +257,24 @@ describe('client OpenRouter', () => {
       vi.fn(async () => new Response(JSON.stringify({ choices: [] }), { status: 200 })),
     );
     await expect(
-      askTutor({ apiKey: 'sk-or-test', problem: CURATED_PROBLEMS[0], history: [userMessage] }),
+      askTutor({
+        apiKey: 'sk-or-test',
+        provider: 'openrouter',
+        problem: CURATED_PROBLEMS[0],
+        history: [userMessage],
+      }),
     ).rejects.toMatchObject({ kind: 'invalid' satisfies TutorErrorKind });
   });
 
   it('signale une erreur réseau', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))));
     await expect(
-      askTutor({ apiKey: 'sk-or-test', problem: CURATED_PROBLEMS[0], history: [userMessage] }),
+      askTutor({
+        apiKey: 'sk-or-test',
+        provider: 'openrouter',
+        problem: CURATED_PROBLEMS[0],
+        history: [userMessage],
+      }),
     ).rejects.toMatchObject({
       kind: 'network' satisfies TutorErrorKind,
       message: expect.stringContaining('Impossible de joindre OpenRouter'),
@@ -307,7 +324,12 @@ describe('validation des réponses par IA', () => {
     );
     vi.stubGlobal('fetch', fetchMock);
     const problem = byId('logarithme-au-denominateur');
-    const verdict = await validateAnswer({ apiKey: 'sk-or-test', problem, answer: 'ln(2)' });
+    const verdict = await validateAnswer({
+      apiKey: 'sk-or-test',
+      provider: 'openrouter',
+      problem,
+      answer: 'ln(2)',
+    });
     expect(verdict).toBe('correct');
 
     const [url, init] = (fetchMock.mock.calls as unknown as Array<[string, RequestInit]>)[0];
@@ -339,7 +361,133 @@ describe('validation des réponses par IA', () => {
       ),
     );
     await expect(
-      validateAnswer({ apiKey: 'sk-or-test', problem: CURATED_PROBLEMS[0], answer: 'π/4' }),
+      validateAnswer({
+        apiKey: 'sk-or-test',
+        provider: 'openrouter',
+        problem: CURATED_PROBLEMS[0],
+        answer: 'π/4',
+      }),
     ).rejects.toMatchObject({ kind: 'invalid' satisfies TutorErrorKind });
+  });
+});
+
+describe('client DeepSeek direct', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const userMessage: ChatMessage = {
+    id: 'u1',
+    role: 'user',
+    content: 'Je bloque sur le premier pas.',
+    createdAt: 1,
+  };
+
+  it('appelle api.deepseek.com avec deepseek-flash et désactive le raisonnement caché', async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ choices: [{ message: { content: 'Question ?' } }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const reply = await askTutor({
+      apiKey: 'sk-deepseek-test',
+      provider: 'deepseek',
+      problem: CURATED_PROBLEMS[0],
+      history: [userMessage],
+    });
+    expect(reply).toBe('Question ?');
+
+    const [url, init] = (fetchMock.mock.calls as unknown as Array<[string, RequestInit]>)[0];
+    expect(url).toBe('https://api.deepseek.com/chat/completions');
+    const headers = init.headers as Record<string, string>;
+    expect(headers.Authorization).toBe('Bearer sk-deepseek-test');
+    expect(headers['Content-Type']).toBe('application/json');
+    expect(headers['X-Title']).toBeUndefined();
+
+    const body = JSON.parse(String(init.body)) as {
+      model: string;
+      stream: boolean;
+      thinking?: { type: string };
+      reasoning?: unknown;
+      messages?: Array<{ role: string; content: string }>;
+    };
+    expect(body.model).toBe('deepseek-flash');
+    expect(body.stream).toBe(false);
+    expect(body.thinking).toEqual({ type: 'disabled' });
+    expect(body.reasoning).toBeUndefined();
+    expect(body.messages?.[0].content).toContain('Ne révèle JAMAIS');
+  });
+
+  it('demande un JSON strict au correcteur et traduit les erreurs DeepSeek', async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ choices: [{ message: { content: '{"verdict":"correct"}' } }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const verdict = await validateAnswer({
+      apiKey: 'sk-deepseek-test',
+      provider: 'deepseek',
+      problem: CURATED_PROBLEMS[0],
+      answer: '31',
+    });
+    expect(verdict).toBe('correct');
+
+    const [url, init] = (fetchMock.mock.calls as unknown as Array<[string, RequestInit]>)[0];
+    expect(url).toBe('https://api.deepseek.com/chat/completions');
+    const body = JSON.parse(String(init.body)) as {
+      model: string;
+      thinking?: { type: string };
+      response_format?: { type: string };
+    };
+    expect(body.model).toBe('deepseek-flash');
+    expect(body.thinking).toEqual({ type: 'disabled' });
+    expect(body.response_format).toEqual({ type: 'json_object' });
+
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 402 })));
+    await expect(
+      askTutor({
+        apiKey: 'sk-deepseek-test',
+        provider: 'deepseek',
+        problem: CURATED_PROBLEMS[0],
+        history: [userMessage],
+      }),
+    ).rejects.toMatchObject({
+      kind: 'credits' satisfies TutorErrorKind,
+      message: expect.stringContaining('DeepSeek'),
+    });
+  });
+
+  it('signale une clé refusée ou une erreur réseau avec le nom du fournisseur', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 })));
+    await expect(
+      askTutor({
+        apiKey: 'sk-deepseek-test',
+        provider: 'deepseek',
+        problem: CURATED_PROBLEMS[0],
+        history: [userMessage],
+      }),
+    ).rejects.toMatchObject({
+      kind: 'auth' satisfies TutorErrorKind,
+      message: expect.stringContaining('clé DeepSeek'),
+    });
+
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))));
+    await expect(
+      askTutor({
+        apiKey: 'sk-deepseek-test',
+        provider: 'deepseek',
+        problem: CURATED_PROBLEMS[0],
+        history: [userMessage],
+      }),
+    ).rejects.toMatchObject({
+      kind: 'network' satisfies TutorErrorKind,
+      message: expect.stringContaining('Impossible de joindre DeepSeek'),
+    });
   });
 });

@@ -1,8 +1,15 @@
 import type { Problem } from '../data/problems';
 import type { ChatMessage } from '../types';
+import {
+  DEEPSEEK_MODEL,
+  OPENROUTER_MODEL,
+  PROVIDERS,
+  type ProviderId,
+} from './providers';
 
-export const OPENROUTER_MODEL = 'deepseek/deepseek-v4.1-flash-1214';
-export const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
+export { DEEPSEEK_MODEL, OPENROUTER_MODEL };
+export const OPENROUTER_URL = PROVIDERS.openrouter.url;
+export const DEEPSEEK_URL = PROVIDERS.deepseek.url;
 export const TUTOR_HISTORY_LIMIT = 24;
 
 const REQUEST_TIMEOUT_MS = 60_000;
@@ -85,26 +92,31 @@ ${pitfalls}`;
 
 export interface AskTutorInput {
   apiKey: string;
+  provider: ProviderId;
   problem: Problem;
   history: ChatMessage[];
   signal?: AbortSignal;
 }
 
-export interface OpenRouterMessage {
+export interface CompletionMessage {
   role: 'system' | 'user' | 'assistant';
   content: string;
 }
 
-export interface RequestOpenRouterInput {
+export interface RequestCompletionInput {
   apiKey: string;
-  messages: OpenRouterMessage[];
+  provider: ProviderId;
+  messages: CompletionMessage[];
   temperature: number;
   maxTokens: number;
+  /** Only sent to OpenRouter: hidden reasoning effort. */
   reasoning?: { effort: 'low' | 'medium' | 'high' };
+  /** Ask for a strict JSON object answer (used for the verdict and Plume). */
+  jsonMode?: boolean;
   signal?: AbortSignal;
 }
 
-interface OpenRouterResponse {
+interface CompletionResponse {
   choices?: Array<{
     message?: {
       content?: unknown;
@@ -118,14 +130,21 @@ function createAbortError(): Error {
   return error;
 }
 
-function errorForStatus(status: number): TutorRequestError {
+function errorForStatus(status: number, provider: ProviderId): TutorRequestError {
+  const info = PROVIDERS[provider];
   if (status === 401) {
     return new TutorRequestError(
       'auth',
-      'Ta clé OpenRouter a été refusée. Vérifie-la dans « Configurer la clé ».',
+      `Ta clé ${info.label} a été refusée. Vérifie-la dans « Gérer la clé ».`,
     );
   }
   if (status === 402) {
+    if (provider === 'deepseek') {
+      return new TutorRequestError(
+        'credits',
+        'Le solde de ta clé DeepSeek est insuffisant. Recharge ton compte sur platform.deepseek.com, puis réessaie.',
+      );
+    }
     return new TutorRequestError(
       'credits',
       'Crédits OpenRouter insuffisants pour ce modèle. Ajoute des crédits ou réessaie plus tard.',
@@ -134,7 +153,7 @@ function errorForStatus(status: number): TutorRequestError {
   if (status === 403) {
     return new TutorRequestError(
       'auth',
-      'OpenRouter a refusé la requête. Vérifie les droits de ta clé.',
+      `${info.label} a refusé la requête. Vérifie les droits de ta clé.`,
     );
   }
   if (status === 429) {
@@ -146,27 +165,35 @@ function errorForStatus(status: number): TutorRequestError {
   if (status >= 500) {
     return new TutorRequestError(
       'server',
-      'OpenRouter rencontre un problème temporaire. Réessaie dans un instant.',
+      `${info.label} rencontre un problème temporaire. Réessaie dans un instant.`,
     );
   }
   return new TutorRequestError(
     'unknown',
-    `OpenRouter n’a pas pu traiter la demande (code ${status}). Réessaie dans un instant.`,
+    `${info.label} n’a pas pu traiter la demande (code ${status}). Réessaie dans un instant.`,
   );
 }
 
 /**
- * Calls OpenRouter without streaming. Shared by the Socratic tutor and the
- * binary answer validator so both use the same key, model and error handling.
+ * Calls the chosen provider without streaming. Shared by the Socratic tutor,
+ * the binary answer checker and La Plume, so every activity uses the same key,
+ * model, timeout and error handling.
+ *
+ * DeepSeek direct: the current model is `deepseek-flash`; thinking is turned
+ * off so `max_tokens` applies to the visible answer, and JSON mode is enabled
+ * for the verdict and Plume prompts.
  */
-export async function requestOpenRouterCompletion({
+export async function requestCompletion({
   apiKey,
+  provider,
   messages,
   temperature,
   maxTokens,
   reasoning,
+  jsonMode,
   signal,
-}: RequestOpenRouterInput): Promise<string> {
+}: RequestCompletionInput): Promise<string> {
+  const info = PROVIDERS[provider];
   const controller = new AbortController();
   let timedOut = false;
   const timeoutId = globalThis.setTimeout(() => {
@@ -180,25 +207,37 @@ export async function requestOpenRouterCompletion({
     else signal.addEventListener('abort', onExternalAbort, { once: true });
   }
 
+  const body: Record<string, unknown> = {
+    model: info.model,
+    messages,
+    temperature,
+    max_tokens: maxTokens,
+    stream: false,
+  };
+
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${apiKey}`,
+    'Content-Type': 'application/json',
+  };
+
+  if (provider === 'deepseek') {
+    // Thinking is on by default on DeepSeek; turn it off so answers stay fast
+    // and `max_tokens` limits the visible reply, not hidden reasoning.
+    body.thinking = { type: 'disabled' };
+    if (jsonMode) body.response_format = { type: 'json_object' };
+  } else {
+    headers['X-Title'] = 'Daily-Integral';
+    if (reasoning) body.reasoning = reasoning;
+  }
+
   let response: Response;
   let responseText: string;
 
   try {
-    response = await fetch(OPENROUTER_URL, {
+    response = await fetch(info.url, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        'X-Title': 'Daily-Integral',
-      },
-      body: JSON.stringify({
-        model: OPENROUTER_MODEL,
-        messages,
-        temperature,
-        max_tokens: maxTokens,
-        stream: false,
-        ...(reasoning ? { reasoning } : {}),
-      }),
+      headers,
+      body: JSON.stringify(body),
       signal: controller.signal,
     });
     responseText = await response.text();
@@ -213,7 +252,7 @@ export async function requestOpenRouterCompletion({
     }
     throw new TutorRequestError(
       'network',
-      'Impossible de joindre OpenRouter. Vérifie ta connexion Internet, puis réessaie.',
+      `Impossible de joindre ${info.label}. Vérifie ta connexion Internet, puis réessaie.`,
     );
   } finally {
     globalThis.clearTimeout(timeoutId);
@@ -221,16 +260,16 @@ export async function requestOpenRouterCompletion({
   }
 
   if (!response.ok) {
-    throw errorForStatus(response.status);
+    throw errorForStatus(response.status, provider);
   }
 
-  let data: OpenRouterResponse;
+  let data: CompletionResponse;
   try {
-    data = JSON.parse(responseText) as OpenRouterResponse;
+    data = JSON.parse(responseText) as CompletionResponse;
   } catch {
     throw new TutorRequestError(
       'invalid',
-      'La réponse d’OpenRouter est illisible. Réessaie dans un instant.',
+      `La réponse de ${info.label} est illisible. Réessaie dans un instant.`,
     );
   }
 
@@ -246,11 +285,12 @@ export async function requestOpenRouterCompletion({
 }
 
 /**
- * Calls OpenRouter without streaming. The full reply is screened by the leak
+ * Calls the tutor without streaming. The full reply is screened by the leak
  * guard before it is shown, so nothing can flash on screen mid-stream.
  */
 export async function askTutor({
   apiKey,
+  provider,
   problem,
   history,
   signal,
@@ -260,13 +300,14 @@ export async function askTutor({
     .slice(-TUTOR_HISTORY_LIMIT)
     .map((message) => ({ role: message.role, content: message.content.trim() }));
 
-  const messages: OpenRouterMessage[] = [
+  const messages: CompletionMessage[] = [
     { role: 'system', content: buildTutorSystemPrompt(problem) },
     ...trimmedHistory,
   ];
 
-  return requestOpenRouterCompletion({
+  return requestCompletion({
     apiKey,
+    provider,
     messages,
     temperature: 0.6,
     maxTokens: MAX_OUTPUT_TOKENS,

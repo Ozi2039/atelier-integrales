@@ -1,6 +1,7 @@
 import type { Problem } from '../data/problems';
 import type { MathPuzzle } from '../data/puzzles';
-import { TutorRequestError, requestOpenRouterCompletion } from './tutor';
+import type { ProviderId } from './providers';
+import { TutorRequestError, requestCompletion } from './tutor';
 
 export type AnswerVerdict = 'correct' | 'incorrect';
 
@@ -108,6 +109,7 @@ export function parseAnswerVerdict(raw: string): AnswerVerdict | null {
 
 interface RequestVerdictInput {
   apiKey: string;
+  provider: ProviderId;
   spec: AnswerCheckSpec;
   answer: string;
   signal?: AbortSignal;
@@ -115,6 +117,7 @@ interface RequestVerdictInput {
 
 async function requestVerdict({
   apiKey,
+  provider,
   spec,
   answer,
   signal,
@@ -124,14 +127,16 @@ async function requestVerdict({
     throw new TutorRequestError('invalid', 'Écris une réponse avant de la faire vérifier.');
   }
 
-  const raw = await requestOpenRouterCompletion({
+  const raw = await requestCompletion({
     apiKey,
+    provider,
     messages: [
       { role: 'system', content: buildCheckSystemPrompt(spec) },
       { role: 'user', content: buildValidatorUserMessage(trimmedAnswer) },
     ],
     temperature: 0,
     maxTokens: VALIDATOR_MAX_TOKENS,
+    jsonMode: true,
     signal,
   });
 
@@ -147,6 +152,7 @@ async function requestVerdict({
 
 export interface ValidateAnswerInput {
   apiKey: string;
+  provider: ProviderId;
   problem: Problem;
   answer: string;
   signal?: AbortSignal;
@@ -154,12 +160,14 @@ export interface ValidateAnswerInput {
 
 export async function validateAnswer({
   apiKey,
+  provider,
   problem,
   answer,
   signal,
 }: ValidateAnswerInput): Promise<AnswerVerdict> {
   return requestVerdict({
     apiKey,
+    provider,
     answer,
     signal,
     spec: {
@@ -173,6 +181,7 @@ export async function validateAnswer({
 
 export interface ValidatePuzzleInput {
   apiKey: string;
+  provider: ProviderId;
   puzzle: MathPuzzle;
   answer: string;
   signal?: AbortSignal;
@@ -180,12 +189,14 @@ export interface ValidatePuzzleInput {
 
 export async function validatePuzzleAnswer({
   apiKey,
+  provider,
   puzzle,
   answer,
   signal,
 }: ValidatePuzzleInput): Promise<AnswerVerdict> {
   return requestVerdict({
     apiKey,
+    provider,
     answer,
     signal,
     spec: buildPuzzleValidatorSpec(puzzle),
