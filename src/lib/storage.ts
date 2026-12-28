@@ -1,19 +1,34 @@
-import type { ChatMessage } from '../types';
+import type { ActivityId, ChatMessage } from '../types';
 
 const KEY_STORAGE = 'daily-integral:openrouter-key';
 const CHAT_PREFIX = 'daily-integral:chat:';
+const ACTIVITY_PREFIX = 'daily-integral:defi:';
+const PLUME_GOAL_STORAGE = 'daily-integral:plume:objectif';
+const PLUME_TEXT_PREFIX = 'daily-integral:plume:texte:';
+const PUZZLE_PROGRESS_PREFIX = 'daily-integral:enigme:';
 const LEGACY_KEY_STORAGE = 'atelier-integrales:openrouter-key';
 const LEGACY_CHAT_PREFIX = 'atelier-integrales:chat:';
+/** Old key from the standalone Plume app, served from the same GitHub Pages origin. */
+const LEGACY_PLUME_KEY_STORAGE = 'plume.cle';
+/** Old daily goal from the standalone Plume app. */
+const LEGACY_PLUME_GOAL_STORAGE = 'plume.objectif';
 
 export function getStoredKey(): string {
   try {
     const current = window.localStorage.getItem(KEY_STORAGE)?.trim() ?? '';
     if (current) return current;
 
-    const legacy = window.localStorage.getItem(LEGACY_KEY_STORAGE)?.trim() ?? '';
-    if (!legacy) return '';
-    window.localStorage.setItem(KEY_STORAGE, legacy);
-    return legacy;
+    for (const legacyKey of [LEGACY_KEY_STORAGE, LEGACY_PLUME_KEY_STORAGE]) {
+      const legacy = window.localStorage.getItem(legacyKey)?.trim() ?? '';
+      if (!legacy) continue;
+      try {
+        window.localStorage.setItem(KEY_STORAGE, legacy);
+      } catch {
+        // The legacy key stays usable for this session even if migration fails.
+      }
+      return legacy;
+    }
+    return '';
   } catch {
     return '';
   }
@@ -33,10 +48,32 @@ export function removeStoredKey(): void {
   try {
     window.localStorage.removeItem(KEY_STORAGE);
     window.localStorage.removeItem(LEGACY_KEY_STORAGE);
+    window.localStorage.removeItem(LEGACY_PLUME_KEY_STORAGE);
   } catch {
     // Nothing to clean up if storage is unavailable.
   }
 }
+
+/* ---------- Daily activity choice ---------- */
+
+export function getStoredActivity(dateKey: string): ActivityId | null {
+  try {
+    const value = window.localStorage.getItem(`${ACTIVITY_PREFIX}${dateKey}`);
+    return value === 'integrale' || value === 'plume' || value === 'enigme' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredActivity(dateKey: string, activity: ActivityId): void {
+  try {
+    window.localStorage.setItem(`${ACTIVITY_PREFIX}${dateKey}`, activity);
+  } catch {
+    // The choice still works for this session when storage is unavailable.
+  }
+}
+
+/* ---------- Integral conversation ---------- */
 
 export function chatStorageKey(dateKey: string, problemId: string): string {
   return `${CHAT_PREFIX}${dateKey}:${problemId}`;
@@ -88,6 +125,150 @@ export function removeStoredChat(key: string): void {
     window.localStorage.removeItem(key);
     const legacyKey = legacyChatKey(key);
     if (legacyKey) window.localStorage.removeItem(legacyKey);
+  } catch {
+    // Nothing to clean up if storage is unavailable.
+  }
+}
+
+/* ---------- Plume: daily word goal ---------- */
+
+export interface PlumeGoal {
+  date: string;
+  mots: number;
+  textes: string[];
+  /** Last text counted for the goal, used to avoid counting corrections twice. */
+  dernierTexte: string;
+}
+
+function parsePlumeGoal(raw: string | null): PlumeGoal | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null) return null;
+    const candidate = parsed as Record<string, unknown>;
+    if (typeof candidate.date !== 'string') return null;
+    const mots =
+      typeof candidate.mots === 'number' && Number.isFinite(candidate.mots) && candidate.mots > 0
+        ? Math.floor(candidate.mots)
+        : 0;
+    const textes = Array.isArray(candidate.textes)
+      ? candidate.textes.filter((item): item is string => typeof item === 'string').slice(-200)
+      : [];
+    const dernierTexte = typeof candidate.dernierTexte === 'string' ? candidate.dernierTexte : '';
+    return { date: candidate.date, mots, textes, dernierTexte };
+  } catch {
+    return null;
+  }
+}
+
+export function loadPlumeGoal(dateKey: string): PlumeGoal {
+  try {
+    const current = parsePlumeGoal(window.localStorage.getItem(PLUME_GOAL_STORAGE));
+    if (current && current.date === dateKey) return current;
+
+    const legacy = parsePlumeGoal(window.localStorage.getItem(LEGACY_PLUME_GOAL_STORAGE));
+    if (legacy && legacy.date === dateKey) {
+      try {
+        window.localStorage.setItem(PLUME_GOAL_STORAGE, JSON.stringify(legacy));
+      } catch {
+        // Keep using the migrated goal even if saving fails.
+      }
+      return legacy;
+    }
+  } catch {
+    // Fall through to a fresh goal.
+  }
+  return { date: dateKey, mots: 0, textes: [], dernierTexte: '' };
+}
+
+export function savePlumeGoal(goal: PlumeGoal): void {
+  try {
+    window.localStorage.setItem(PLUME_GOAL_STORAGE, JSON.stringify(goal));
+  } catch {
+    // The goal stays usable in memory when storage is unavailable.
+  }
+}
+
+export function plumeTextStorageKey(dateKey: string): string {
+  return `${PLUME_TEXT_PREFIX}${dateKey}`;
+}
+
+export function loadStoredText(key: string): string {
+  try {
+    return window.localStorage.getItem(key) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveStoredText(key: string, text: string): void {
+  try {
+    window.localStorage.setItem(key, text);
+  } catch {
+    // The text still works in memory when storage is unavailable.
+  }
+}
+
+export function removeStoredText(key: string): void {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Nothing to clean up if storage is unavailable.
+  }
+}
+
+/* ---------- Math puzzle progress ---------- */
+
+export type StoredPuzzleVerdict = 'correct' | 'incorrect' | null;
+
+export interface PuzzleProgress {
+  answer: string;
+  hintsShown: number;
+  verdict: StoredPuzzleVerdict;
+}
+
+export function puzzleProgressKey(dateKey: string, puzzleId: string): string {
+  return `${PUZZLE_PROGRESS_PREFIX}${dateKey}:${puzzleId}`;
+}
+
+export function loadPuzzleProgress(dateKey: string, puzzleId: string): PuzzleProgress {
+  const fallback: PuzzleProgress = { answer: '', hintsShown: 0, verdict: null };
+  try {
+    const raw = window.localStorage.getItem(puzzleProgressKey(dateKey, puzzleId));
+    if (!raw) return fallback;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null) return fallback;
+    const candidate = parsed as Record<string, unknown>;
+    const answer = typeof candidate.answer === 'string' ? candidate.answer.slice(0, 500) : '';
+    const hintsShown =
+      typeof candidate.hintsShown === 'number' && Number.isInteger(candidate.hintsShown)
+        ? Math.min(3, Math.max(0, candidate.hintsShown))
+        : 0;
+    const verdict =
+      candidate.verdict === 'correct' || candidate.verdict === 'incorrect'
+        ? candidate.verdict
+        : null;
+    return { answer, hintsShown, verdict };
+  } catch {
+    return fallback;
+  }
+}
+
+export function savePuzzleProgress(
+  dateKey: string,
+  puzzleId: string,
+  progress: PuzzleProgress,
+): void {
+  try {
+    window.localStorage.setItem(puzzleProgressKey(dateKey, puzzleId), JSON.stringify(progress));
+  } catch {
+    // Progress still works in memory when storage is unavailable.
+  }
+}
+
+export function removePuzzleProgress(dateKey: string, puzzleId: string): void {
+  try {
+    window.localStorage.removeItem(puzzleProgressKey(dateKey, puzzleId));
   } catch {
     // Nothing to clean up if storage is unavailable.
   }

@@ -100,6 +100,7 @@ export interface RequestOpenRouterInput {
   messages: OpenRouterMessage[];
   temperature: number;
   maxTokens: number;
+  reasoning?: { effort: 'low' | 'medium' | 'high' };
   signal?: AbortSignal;
 }
 
@@ -163,6 +164,7 @@ export async function requestOpenRouterCompletion({
   messages,
   temperature,
   maxTokens,
+  reasoning,
   signal,
 }: RequestOpenRouterInput): Promise<string> {
   const controller = new AbortController();
@@ -195,6 +197,7 @@ export async function requestOpenRouterCompletion({
         temperature,
         max_tokens: maxTokens,
         stream: false,
+        ...(reasoning ? { reasoning } : {}),
       }),
       signal: controller.signal,
     });
