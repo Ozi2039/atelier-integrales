@@ -27,7 +27,7 @@ for (let a = 2; a <= 60; a += 1) {
 
 export const trigHalfPeriodFamily: GeneratedFamily = {
   slug: 'cosinus-demi-angle',
-  quota: 1099,
+  quota: 37,
   params: trigHalfPeriodParams,
   build: (params, localIndex): Problem => {
     const [a, b] = params;
@@ -96,7 +96,7 @@ for (let a = 3; a <= 50; a += 1) {
 
 export const trigSquaredFamily: GeneratedFamily = {
   slug: 'trinome-homogene',
-  quota: 901,
+  quota: 37,
   params: trigSquaredParams,
   build: (params, localIndex): Problem => {
     const [a, b] = params;

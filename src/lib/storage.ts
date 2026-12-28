@@ -14,6 +14,8 @@ const REMINDER_STORAGE = 'daily-integral:rappel';
 const CHAT_PREFIX = 'daily-integral:chat:';
 const ACTIVITY_PREFIX = 'daily-integral:defi:';
 const COMPLETED_PREFIX = 'daily-integral:fait:';
+const DONE_ITEMS_PREFIX = 'daily-integral:termine:';
+const FROZEN_ITEM_PREFIX = 'daily-integral:item:';
 const ACTIVITY_IDS: readonly ActivityId[] = ['integrale', 'plume', 'enigme'];
 const PLUME_GOAL_STORAGE = 'daily-integral:plume:objectif';
 const PLUME_TEXT_PREFIX = 'daily-integral:plume:texte:';
@@ -220,6 +222,8 @@ export interface PlumeGoal {
   textes: string[];
   /** Last text counted for the goal, used to avoid counting corrections twice. */
   dernierTexte: string;
+  /** Subject index credited when the daily goal was reached, or null. */
+  sujet: number | null;
 }
 
 function parsePlumeGoal(raw: string | null): PlumeGoal | null {
@@ -237,7 +241,11 @@ function parsePlumeGoal(raw: string | null): PlumeGoal | null {
       ? candidate.textes.filter((item): item is string => typeof item === 'string').slice(-200)
       : [];
     const dernierTexte = typeof candidate.dernierTexte === 'string' ? candidate.dernierTexte : '';
-    return { date: candidate.date, mots, textes, dernierTexte };
+    const sujet =
+      typeof candidate.sujet === 'number' && Number.isInteger(candidate.sujet) && candidate.sujet >= 0
+        ? candidate.sujet
+        : null;
+    return { date: candidate.date, mots, textes, dernierTexte, sujet };
   } catch {
     return null;
   }
@@ -260,7 +268,7 @@ export function loadPlumeGoal(dateKey: string): PlumeGoal {
   } catch {
     // Fall through to a fresh goal.
   }
-  return { date: dateKey, mots: 0, textes: [], dernierTexte: '' };
+  return { date: dateKey, mots: 0, textes: [], dernierTexte: '', sujet: null };
 }
 
 export function savePlumeGoal(goal: PlumeGoal): void {
@@ -391,6 +399,55 @@ export function markActivityDone(dateKey: string, activity: ActivityId): Activit
     // Completion stays usable for this session even if storage is unavailable.
   }
   return updated;
+}
+
+/** Completed item keys for one challenge (problem id, puzzle id or subject index). */
+export function loadCompletedItems(activity: ActivityId): string[] {
+  try {
+    const raw = window.localStorage.getItem(`${DONE_ITEMS_PREFIX}${activity}`);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return Array.from(
+      new Set(parsed.filter((item): item is string => typeof item === 'string' && item.length > 0)),
+    );
+  } catch {
+    return [];
+  }
+}
+
+/** Records an item as completed and returns the challenge's completed list. */
+export function markItemDone(activity: ActivityId, itemId: string): string[] {
+  const current = loadCompletedItems(activity);
+  if (current.includes(itemId)) return current;
+  const updated = [...current, itemId];
+  try {
+    window.localStorage.setItem(`${DONE_ITEMS_PREFIX}${activity}`, JSON.stringify(updated));
+  } catch {
+    // Completion stays usable for this session even if storage is unavailable.
+  }
+  return updated;
+}
+
+/** Bank index frozen as today's item for a challenge, or null. */
+export function loadFrozenIndex(dateKey: string, activity: ActivityId): number | null {
+  try {
+    const raw = window.localStorage.getItem(`${FROZEN_ITEM_PREFIX}${dateKey}:${activity}`);
+    if (raw === null) return null;
+    const value = Number(raw);
+    return Number.isInteger(value) && value >= 0 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps the same item for the whole day, even after a reload. */
+export function saveFrozenIndex(dateKey: string, activity: ActivityId, index: number): void {
+  try {
+    window.localStorage.setItem(`${FROZEN_ITEM_PREFIX}${dateKey}:${activity}`, String(index));
+  } catch {
+    // The item still shows for this session when storage is unavailable.
+  }
 }
 
 /** Completed challenges for every recorded day, sorted from oldest to newest. */

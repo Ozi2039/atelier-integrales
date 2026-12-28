@@ -1,12 +1,29 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { WRITING_SUBJECTS, getDailyWritingSubject } from '../data/plumeSubjects';
+import {
+  TOTAL_WRITING_SUBJECTS,
+  WRITING_SUBJECTS,
+  findNextUndoneSubjectIndex,
+  getWritingSubject,
+  legacySubjectIndexForDateKey,
+} from '../data/plumeSubjects';
 import {
   CURATED_PUZZLES,
   TOTAL_PUZZLES,
+  findNextUndonePuzzleIndex,
   getBankPuzzle,
+  getPuzzleIdAt,
 } from '../data/puzzleBank';
 import { getGeneratedPuzzle } from '../data/generatedPuzzles';
-import { getDailyPuzzle, getPuzzleCycleIndex } from './puzzleDaily';
+import { getProblemIdAt } from '../data/bank';
+import {
+  ACTIVITY_BANK_TOTALS,
+  loadCompletions,
+  resolveDailyProblem,
+  resolveDailyPuzzle,
+  resolveDailySubject,
+  subjectEntryAt,
+  summarizeCompletions,
+} from './progress';
 import {
   PLUME_SYSTEM_PROMPT,
   countWords,
@@ -32,14 +49,18 @@ import {
   getStoredProvider,
   loadActivityHistory,
   loadCompletedActivities,
+  loadCompletedItems,
+  loadFrozenIndex,
   loadPlumeGoal,
   loadPuzzleProgress,
   loadReminderSettings,
   markActivityDone,
+  markItemDone,
   puzzleProgressKey,
   removePuzzleProgress,
   removeStoredKey,
   removeStoredProvider,
+  saveFrozenIndex,
   savePlumeGoal,
   savePuzzleProgress,
   saveReminderSettings,
@@ -286,21 +307,31 @@ describe('La Plume : analyse des erreurs', () => {
 });
 
 describe('sujets d’écriture du jour', () => {
-  it('propose 48 sujets non vides et un choix stable par date', () => {
-    expect(WRITING_SUBJECTS.length).toBe(48);
+  it('propose 500 sujets non vides et tous uniques', () => {
+    expect(WRITING_SUBJECTS).toHaveLength(500);
+    expect(TOTAL_WRITING_SUBJECTS).toBe(500);
+    expect(new Set(WRITING_SUBJECTS).size).toBe(500);
+    expect(new Set(WRITING_SUBJECTS.map((subject) => subject.toLowerCase())).size).toBe(500);
     expect(WRITING_SUBJECTS.every((subject) => subject.trim().length > 10)).toBe(true);
-    const day = new Date(2026, 11, 28, 12);
-    const first = getDailyWritingSubject(day);
-    const second = getDailyWritingSubject(new Date(2026, 11, 28, 23, 59));
-    expect(first).toEqual(second);
-    expect(first.subject).toBe(WRITING_SUBJECTS[first.index]);
-    expect(first.total).toBe(48);
   });
 
-  it('change de sujet le lendemain', () => {
-    const a = getDailyWritingSubject(new Date(2026, 11, 28, 12));
-    const b = getDailyWritingSubject(new Date(2026, 11, 29, 12));
-    expect(a.index).not.toBe(b.index);
+  it('propose le premier sujet non terminé, sans jamais revenir sur un sujet fait', () => {
+    expect(findNextUndoneSubjectIndex([])).toBe(0);
+    expect(getWritingSubject(0)).toBe(WRITING_SUBJECTS[0]);
+    expect(findNextUndoneSubjectIndex(['0'])).toBe(1);
+    expect(findNextUndoneSubjectIndex(['0', '1'])).toBe(2);
+    // Un sujet non terminé revient ; un sujet terminé est sauté.
+    expect(findNextUndoneSubjectIndex(['1'])).toBe(0);
+    const all = Array.from({ length: TOTAL_WRITING_SUBJECTS }, (_, index) => String(index));
+    expect(findNextUndoneSubjectIndex(all)).toBe(-1);
+    expect(getWritingSubject(TOTAL_WRITING_SUBJECTS)).toBeNull();
+  });
+
+  it('retrouve l’ancien sujet daté pour la migration', () => {
+    const legacy = legacySubjectIndexForDateKey('2026-12-28');
+    expect(legacy).toBeGreaterThanOrEqual(0);
+    expect(legacy).toBeLessThan(48);
+    expect(legacySubjectIndexForDateKey('2026-12-29')).not.toBe(legacy);
   });
 });
 
@@ -311,7 +342,7 @@ describe('banque d’énigmes', () => {
 
   it('contient les énigmes classiques et les énigmes générées, toutes uniques', () => {
     expect(CURATED_PUZZLES.length).toBe(23);
-    expect(TOTAL_PUZZLES).toBe(750);
+    expect(TOTAL_PUZZLES).toBe(500);
     expect(ALL_PUZZLES).toHaveLength(TOTAL_PUZZLES);
     expect(new Set(ALL_PUZZLES.map((puzzle) => puzzle.id)).size).toBe(TOTAL_PUZZLES);
     expect(new Set(ALL_PUZZLES.map((puzzle) => puzzle.statement)).size).toBe(TOTAL_PUZZLES);
@@ -336,12 +367,14 @@ describe('banque d’énigmes', () => {
     expect(first.statement).toContain('par $7$');
     expect(first.answer).toBe('2');
 
+    // Les cas sont pris régulièrement dans chaque famille (ici 3^100 modulo 7).
     const second = getGeneratedPuzzle(1);
-    expect(second.statement).toContain('2^{2026}');
-    expect(second.answer).toBe('2');
+    expect(second.statement).toContain('3^{100}');
+    expect(second.statement).toContain('par $7$');
+    expect(second.answer).toBe('4');
 
-    // 50 restes modulo, puis la première équation diophantienne (2x + 3y = 47).
-    const diophantine = getGeneratedPuzzle(50);
+    // Les 28 restes modulo sont suivis par la première équation diophantienne.
+    const diophantine = getGeneratedPuzzle(28);
     expect(diophantine.statement).toContain('2x + 3y = 47');
     expect(diophantine.answer).toBe('8');
   });
@@ -364,14 +397,17 @@ describe('banque d’énigmes', () => {
     expect(find('gen-enigme-serie-geometrique-0001')?.answer).toBe('2');
   });
 
-  it('choisit une énigme par jour à partir du 24 décembre 2026', () => {
-    const anchor = getDailyPuzzle(new Date(2026, 11, 24, 12));
-    expect(anchor.index).toBe(0);
-    expect(anchor.puzzle.id).toBe(CURATED_PUZZLES[0].id);
-    expect(getPuzzleCycleIndex(new Date(2026, 11, 25, 12))).toBe(1);
-    expect(getPuzzleCycleIndex(new Date(2026, 11, 23, 12))).toBe(TOTAL_PUZZLES - 1);
-    expect(getPuzzleCycleIndex(new Date(2026, 11, 24 + TOTAL_PUZZLES, 12))).toBe(0);
-    expect(anchor.total).toBe(TOTAL_PUZZLES);
+  it('propose d’abord la première énigme non terminée', () => {
+    const first = getBankPuzzle(findNextUndonePuzzleIndex([]));
+    expect(first.id).toBe(CURATED_PUZZLES[0].id);
+    expect(findNextUndonePuzzleIndex([CURATED_PUZZLES[0].id])).toBe(1);
+    // Une énigme non terminée reste proposée.
+    expect(findNextUndonePuzzleIndex([CURATED_PUZZLES[1].id])).toBe(0);
+    const all = Array.from({ length: TOTAL_PUZZLES }, (_, index) => getPuzzleIdAt(index));
+    expect(findNextUndonePuzzleIndex(all)).toBe(-1);
+    for (const index of [0, CURATED_PUZZLES.length, 40, TOTAL_PUZZLES - 1]) {
+      expect(getBankPuzzle(index).id).toBe(getPuzzleIdAt(index));
+    }
   });
 
   it('vérifie la réponse d’une énigme avec un verdict binaire', async () => {
@@ -486,10 +522,19 @@ describe('stockage partagé et migrations', () => {
     expect(migrated.mots).toBe(120);
     expect(migrated.textes).toEqual(['abc-3']);
     expect(migrated.dernierTexte).toBe('');
+    expect(migrated.sujet).toBeNull();
 
-    savePlumeGoal({ date: '2026-12-28', mots: 150, textes: ['abc-3'], dernierTexte: 'Texte' });
+    savePlumeGoal({
+      date: '2026-12-28',
+      mots: 150,
+      textes: ['abc-3'],
+      dernierTexte: 'Texte',
+      sujet: 4,
+    });
     expect(loadPlumeGoal('2026-12-28').mots).toBe(150);
+    expect(loadPlumeGoal('2026-12-28').sujet).toBe(4);
     expect(loadPlumeGoal('2026-12-29').mots).toBe(0);
+    expect(loadPlumeGoal('2026-12-29').sujet).toBeNull();
   });
 
   it('enregistre et efface la progression d’une énigme', () => {
@@ -740,5 +785,118 @@ describe('série quotidienne', () => {
       { date: '2026-12-26', activities: ['plume'] },
       { date: '2026-12-28', activities: ['integrale', 'enigme'] },
     ]);
+  });
+});
+
+describe('progression et éléments terminés', () => {
+  it('enregistre les éléments terminés par défi, sans doublon', () => {
+    const storage = makeMemoryStorage();
+    vi.stubGlobal('window', { localStorage: storage });
+
+    expect(loadCompletedItems('integrale')).toEqual([]);
+    expect(markItemDone('integrale', 'fraction-qui-se-retourne')).toEqual([
+      'fraction-qui-se-retourne',
+    ]);
+    expect(markItemDone('integrale', 'fraction-qui-se-retourne')).toHaveLength(1);
+    expect(markItemDone('integrale', getProblemIdAt(30))).toEqual([
+      'fraction-qui-se-retourne',
+      getProblemIdAt(30),
+    ]);
+    expect(markItemDone('enigme', CURATED_PUZZLES[0].id)).toEqual([CURATED_PUZZLES[0].id]);
+    expect(markItemDone('plume', '7')).toEqual(['7']);
+    expect(loadCompletedItems('plume')).toEqual(['7']);
+
+    storage.setItem('daily-integral:termine:integrale', 'pas du json');
+    expect(loadCompletedItems('integrale')).toEqual([]);
+    storage.setItem(
+      'daily-integral:termine:integrale',
+      JSON.stringify(['a', 3, null, 'a', 'b']),
+    );
+    expect(loadCompletedItems('integrale')).toEqual(['a', 'b']);
+  });
+
+  it('compte les éléments terminés par défi sur le total de 500', () => {
+    expect(ACTIVITY_BANK_TOTALS).toEqual({ integrale: 500, plume: 500, enigme: 500 });
+    const summary = summarizeCompletions({
+      integrale: ['a', 'b', 'a'],
+      plume: [],
+      enigme: Array.from({ length: 600 }, (_, index) => String(index)),
+    });
+    expect(summary.integrale).toEqual({ done: 2, total: 500 });
+    expect(summary.plume).toEqual({ done: 0, total: 500 });
+    expect(summary.enigme).toEqual({ done: 500, total: 500 });
+  });
+
+  it('garde le défi du jour et ne montre plus un défi déjà terminé', () => {
+    const storage = makeMemoryStorage();
+    vi.stubGlobal('window', { localStorage: storage });
+
+    const first = resolveDailyProblem('2026-12-28', []);
+    expect(first?.index).toBe(0);
+    expect(first?.problem.id).toBe('fraction-qui-se-retourne');
+    expect(first?.total).toBe(500);
+    expect(loadFrozenIndex('2026-12-28', 'integrale')).toBe(0);
+
+    // Même défi après rechargement, même s’il a été terminé dans la journée.
+    expect(resolveDailyProblem('2026-12-28', [first!.problem.id])?.index).toBe(0);
+
+    // Le lendemain, le défi terminé ne revient pas : le suivant est proposé.
+    expect(resolveDailyProblem('2026-12-29', [first!.problem.id])?.index).toBe(1);
+
+    // Un défi commencé sans bonne réponse n’est pas terminé : il revient.
+    expect(resolveDailyProblem('2026-12-30', [])?.index).toBe(0);
+    expect(resolveDailyProblem('2026-12-31', [])?.index).toBe(0);
+
+    saveFrozenIndex('2026-12-27', 'integrale', 3);
+    expect(loadFrozenIndex('2026-12-27', 'integrale')).toBe(3);
+    expect(resolveDailyProblem('2026-12-27', [])?.index).toBe(3);
+  });
+
+  it('applique la même règle à l’énigme et au sujet de La Plume', () => {
+    const storage = makeMemoryStorage();
+    vi.stubGlobal('window', { localStorage: storage });
+
+    const puzzle = resolveDailyPuzzle('2026-12-28', []);
+    expect(puzzle?.puzzle.id).toBe(CURATED_PUZZLES[0].id);
+    expect(puzzle?.total).toBe(500);
+    expect(resolveDailyPuzzle('2026-12-29', [CURATED_PUZZLES[0].id])?.index).toBe(1);
+
+    const subject = resolveDailySubject('2026-12-28', ['0']);
+    expect(subject?.index).toBe(1);
+    expect(subject?.subject).toBe(WRITING_SUBJECTS[1]);
+    expect(subject?.total).toBe(500);
+    expect(loadFrozenIndex('2026-12-28', 'plume')).toBe(1);
+    expect(subjectEntryAt(1)?.subject).toBe(WRITING_SUBJECTS[1]);
+    expect(subjectEntryAt(500)).toBeNull();
+    expect(resolveDailySubject('2026-12-29', ['0'])?.index).toBe(1);
+    expect(resolveDailySubject('2026-12-30', ['0', '1'])?.index).toBe(2);
+
+    // Tout le catalogue terminé : plus aucun défi proposé.
+    const allProblems = Array.from({ length: 500 }, (_, index) => getProblemIdAt(index));
+    const allPuzzles = Array.from({ length: 500 }, (_, index) => getPuzzleIdAt(index));
+    const allSubjects = Array.from({ length: 500 }, (_, index) => String(index));
+    expect(resolveDailyProblem('2026-12-31', allProblems)).toBeNull();
+    expect(resolveDailyPuzzle('2026-12-31', allPuzzles)).toBeNull();
+    expect(resolveDailySubject('2026-12-31', allSubjects)).toBeNull();
+  });
+
+  it('migre les anciens jours terminés vers les éléments correspondants', () => {
+    const storage = makeMemoryStorage();
+    vi.stubGlobal('window', { localStorage: storage });
+
+    storage.setItem('daily-integral:fait:2026-12-24', JSON.stringify(['integrale']));
+    storage.setItem('daily-integral:fait:2026-12-25', JSON.stringify(['plume', 'enigme']));
+    storage.setItem('daily-integral:fait:2026-12-26', JSON.stringify(['integrale']));
+
+    const completions = loadCompletions();
+    expect(completions.integrale).toEqual([getProblemIdAt(0), getProblemIdAt(2)]);
+    expect(completions.enigme).toEqual([getPuzzleIdAt(1)]);
+    expect(completions.plume).toEqual([String(legacySubjectIndexForDateKey('2026-12-25'))]);
+    expect(storage.getItem('daily-integral:termine:migre')).toBe('1');
+    expect(summarizeCompletions(completions).integrale).toEqual({ done: 2, total: 500 });
+
+    // La migration ne rejoue pas une fois le drapeau posé.
+    storage.setItem('daily-integral:fait:2026-12-27', JSON.stringify(['integrale']));
+    expect(loadCompletions().integrale).toEqual([getProblemIdAt(0), getProblemIdAt(2)]);
   });
 });

@@ -18,7 +18,7 @@ for (let a = 1; a <= 30; a += 1) {
 
 export const fourierCosFamily: GeneratedFamily = {
   slug: 'fourier-cosinus',
-  quota: 650,
+  quota: 37,
   params: fourierCosParams,
   build: (params, localIndex): Problem => {
     const [a, b] = params;
@@ -88,7 +88,7 @@ for (let a = 1; a <= 30; a += 1) {
 
 export const fourierSinFamily: GeneratedFamily = {
   slug: 'fourier-sinus',
-  quota: 650,
+  quota: 37,
   params: fourierSinParams,
   build: (params, localIndex): Problem => {
     const [a, b] = params;

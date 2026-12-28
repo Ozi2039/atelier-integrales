@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CURATED_COUNT, TOTAL_PROBLEMS, getBankProblem } from '../data/bank';
+import {
+  CURATED_COUNT,
+  TOTAL_PROBLEMS,
+  findNextUndoneProblemIndex,
+  getBankProblem,
+  getProblemIdAt,
+} from '../data/bank';
 import { PROBLEMS as CURATED_PROBLEMS } from '../data/problems';
-import { getCycleIndex, getDailyProblem, toDateKey } from './daily';
+import { daysSinceAnchorForDateKey, toDateKey } from './daily';
 import { isLeak, normalizeForGuard } from './leakGuard';
 import { normalizeMathDelimiters } from './markdown';
 import { buildStarterMessage } from './starter';
@@ -30,9 +36,9 @@ const byId = (id: string) => {
 };
 
 describe('banque d’intégrales', () => {
-  it('contient 22 intégrales historiques et 10 000 générées, toutes uniques', () => {
+  it('contient 22 intégrales historiques et 478 générées, toutes uniques', () => {
     expect(CURATED_COUNT).toBe(22);
-    expect(TOTAL_PROBLEMS).toBe(10022);
+    expect(TOTAL_PROBLEMS).toBe(500);
     expect(ALL_PROBLEMS).toHaveLength(TOTAL_PROBLEMS);
     expect(new Set(ALL_PROBLEMS.map((problem) => problem.id)).size).toBe(TOTAL_PROBLEMS);
     expect(new Set(ALL_PROBLEMS.map((problem) => problem.statement)).size).toBe(
@@ -116,31 +122,42 @@ describe('banque d’intégrales', () => {
 });
 
 describe('intégrale du jour', () => {
-  it('démarre le cycle le 24 décembre 2026', () => {
-    const anchor = new Date(2026, 11, 24, 12);
-    const daily = getDailyProblem(anchor);
-    expect(daily.index).toBe(0);
-    expect(daily.problem.id).toBe('fraction-qui-se-retourne');
+  it('propose d’abord la première intégrale non terminée', () => {
+    const first = getBankProblem(findNextUndoneProblemIndex([]));
+    expect(first.id).toBe('fraction-qui-se-retourne');
+
+    // Un défi terminé est sauté ; un défi non terminé reste proposé.
+    expect(findNextUndoneProblemIndex([getProblemIdAt(0)])).toBe(1);
+    expect(findNextUndoneProblemIndex([getProblemIdAt(1)])).toBe(0);
+    expect(findNextUndoneProblemIndex([getProblemIdAt(0), getProblemIdAt(1)])).toBe(2);
+
+    // Les intégrales générées arrivent après les 22 historiques.
+    const afterCurated = getBankProblem(findNextUndoneProblemIndex(
+      Array.from({ length: CURATED_COUNT }, (_, index) => getProblemIdAt(index)),
+    ));
+    expect(afterCurated.id).toMatch(/^gen-/);
+
+    // Tout le catalogue terminé : plus rien à proposer.
+    const allIds = Array.from({ length: TOTAL_PROBLEMS }, (_, index) => getProblemIdAt(index));
+    expect(findNextUndoneProblemIndex(allIds)).toBe(-1);
   });
 
-  it('avance d’un problème par jour et ne boucle qu’après tout le catalogue', () => {
-    expect(getCycleIndex(new Date(2026, 11, 25, 12))).toBe(1);
-    expect(getCycleIndex(new Date(2026, 11, 23, 12))).toBe(TOTAL_PROBLEMS - 1);
-
-    const afterCurated = getDailyProblem(new Date(2027, 0, 15, 12));
-    expect(afterCurated.index).toBe(22);
-    expect(afterCurated.problem.id).toMatch(/^gen-/);
-    expect(afterCurated.problem.id).not.toBe('fraction-qui-se-retourne');
-
-    expect(
-      getCycleIndex(new Date(2026, 11, 24 + TOTAL_PROBLEMS - 1, 12)),
-    ).toBe(TOTAL_PROBLEMS - 1);
-    expect(getCycleIndex(new Date(2026, 11, 24 + TOTAL_PROBLEMS, 12))).toBe(0);
+  it('donne le même identifiant sans construire le dossier complet', () => {
+    for (const index of [0, CURATED_COUNT - 1, CURATED_COUNT, 30, TOTAL_PROBLEMS - 1]) {
+      expect(getBankProblem(index).id).toBe(getProblemIdAt(index));
+    }
   });
 
   it('produit une clé de date locale stable', () => {
     expect(toDateKey(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05');
     expect(toDateKey(new Date(2026, 11, 24, 0, 1))).toBe('2026-12-24');
+  });
+
+  it('compte les jours depuis le 24 décembre 2026 pour la migration', () => {
+    expect(daysSinceAnchorForDateKey('2026-12-24')).toBe(0);
+    expect(daysSinceAnchorForDateKey('2026-12-28')).toBe(4);
+    expect(daysSinceAnchorForDateKey('2027-01-15')).toBe(22);
+    expect(daysSinceAnchorForDateKey('2026-12-23')).toBe(-1);
   });
 });
 

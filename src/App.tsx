@@ -31,6 +31,7 @@ import {
   loadActivityHistory,
   loadReminderSettings,
   markActivityDone,
+  markItemDone,
   removeStoredKey,
   removeStoredProvider,
   saveReminderSettings,
@@ -46,6 +47,11 @@ import {
   summarizeStreak,
   type DayRecord,
 } from './lib/streak';
+import {
+  loadCompletions,
+  summarizeCompletions,
+  type CompletionMap,
+} from './lib/progress';
 import type { ActivityId } from './types';
 import { BellIcon, CloseIcon, FlameIcon, KeyIcon, LockIcon } from './components/Icons';
 import IntegralChallenge from './features/integral/IntegralChallenge';
@@ -72,7 +78,7 @@ const ACTIVITIES: readonly ActivityCard[] = [
     title: 'L’intégrale du jour',
     description:
       'Une intégrale définie avancée, avec un tuteur socratique qui ne donne jamais la valeur finale.',
-    meta: '10 022 intégrales · tuteur IA',
+    meta: '500 intégrales · tuteur IA',
     cta: 'Faire l’intégrale',
     tone: 'forest',
     tabLabel: 'Intégrale',
@@ -84,7 +90,7 @@ const ACTIVITIES: readonly ActivityCard[] = [
     title: 'La Plume',
     description:
       'Un sujet d’écriture en français. L’IA repère tes erreurs et explique les règles, sans jamais les corriger.',
-    meta: 'Objectif : 100 mots par jour',
+    meta: '500 sujets · objectif : 100 mots par jour',
     cta: 'Écrire avec La Plume',
     tone: 'terracotta',
     tabLabel: 'La Plume',
@@ -96,7 +102,7 @@ const ACTIVITIES: readonly ActivityCard[] = [
     title: 'L’énigme du jour',
     description:
       'Un problème de maths à résoudre seul : arithmétique, algèbre, analyse, combinatoire, probabilités. Indices progressifs et vérification de ta réponse.',
-    meta: '750 problèmes · indices · vérification IA binaire',
+    meta: '500 énigmes · indices · vérification IA binaire',
     cta: 'Résoudre l’énigme',
     tone: 'gold',
     tabLabel: 'Énigme',
@@ -227,6 +233,7 @@ export default function App() {
   const reminderDialogRef = useRef<HTMLDialogElement>(null);
   const streakDialogRef = useRef<HTMLDialogElement>(null);
   const [history, setHistory] = useState<DayRecord[]>(() => loadActivityHistory());
+  const [completions, setCompletions] = useState<CompletionMap>(() => loadCompletions());
 
   const hasKey = apiKey.length > 0;
   const providerInfo = PROVIDERS[provider];
@@ -241,6 +248,7 @@ export default function App() {
     [dateKey, history],
   );
   const recentDays = useMemo(() => recentDayKeys(dateKey, 7).reverse(), [dateKey]);
+  const progress = useMemo(() => summarizeCompletions(completions), [completions]);
 
   // Fire the daily reminder while the app is open in a tab. A timer targets
   // the next chosen time; a visibility check catches timers throttled in the
@@ -294,8 +302,10 @@ export default function App() {
     saveStoredActivity(dateKey, id);
   }
 
-  function completeActivity(id: ActivityId) {
+  function completeActivity(id: ActivityId, itemId: string) {
+    markItemDone(id, itemId);
     markActivityDone(dateKey, id);
+    setCompletions(loadCompletions());
     setHistory(loadActivityHistory());
   }
 
@@ -521,24 +531,27 @@ export default function App() {
             <IntegralChallenge
               apiKey={apiKey}
               provider={provider}
+              completedIds={completions.integrale}
               onOpenKeyDialog={openKeyDialog}
-              onActivityCompleted={() => completeActivity('integrale')}
+              onActivityCompleted={(itemId) => completeActivity('integrale', itemId)}
             />
           )}
           {activity === 'plume' && (
             <PlumeChallenge
               apiKey={apiKey}
               provider={provider}
+              completedIds={completions.plume}
               onOpenKeyDialog={openKeyDialog}
-              onActivityCompleted={() => completeActivity('plume')}
+              onActivityCompleted={(itemId) => completeActivity('plume', itemId)}
             />
           )}
           {activity === 'enigme' && (
             <PuzzleChallenge
               apiKey={apiKey}
               provider={provider}
+              completedIds={completions.enigme}
               onOpenKeyDialog={openKeyDialog}
-              onActivityCompleted={() => completeActivity('enigme')}
+              onActivityCompleted={(itemId) => completeActivity('enigme', itemId)}
             />
           )}
         </>
@@ -734,6 +747,40 @@ export default function App() {
                 ? 'Aujourd’hui : pas encore terminé. Ta série reste active jusqu’à la fin de la journée.'
                 : 'Aujourd’hui : termine un défi pour commencer une série.'}
           </p>
+
+          <div className="streak-progress">
+            <span className="field-label">Ta progression depuis le début</span>
+            <ul className="progress-list">
+              {ACTIVITY_ORDER.map((id) => {
+                const entry = progress[id];
+                const percent = entry.total > 0 ? Math.round((entry.done / entry.total) * 100) : 0;
+                return (
+                  <li key={id} className="progress-row" data-progress={id}>
+                    <div className="progress-head">
+                      <span className="progress-label">{ACTIVITY_LABELS[id]}</span>
+                      <span className="progress-count">
+                        {entry.done} / {entry.total}
+                      </span>
+                    </div>
+                    <div
+                      className="progress-bar"
+                      role="progressbar"
+                      aria-label={`${ACTIVITY_LABELS[id]} : ${entry.done} sur ${entry.total} terminés`}
+                      aria-valuemin={0}
+                      aria-valuemax={entry.total}
+                      aria-valuenow={entry.done}
+                    >
+                      <div className="progress-fill" style={{ width: `${percent}%` }} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="progress-note">
+              Un défi terminé ne revient plus. Un défi commencé sans bonne réponse n’est pas
+              terminé : il revient un autre jour.
+            </p>
+          </div>
 
           <div className="streak-days">
             <span className="field-label">7 derniers jours</span>

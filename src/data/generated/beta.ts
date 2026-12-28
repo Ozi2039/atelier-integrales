@@ -25,7 +25,7 @@ for (let m = 1; m <= 30; m += 1) {
 
 export const betaTrigFamily: GeneratedFamily = {
   slug: 'beta-trig',
-  quota: 800,
+  quota: 37,
   params: betaTrigParams,
   build: (params, localIndex): Problem => {
     const [m, n] = params;
@@ -93,7 +93,7 @@ for (let a = 2; a <= 41; a += 1) {
 
 export const betaSegmentFamily: GeneratedFamily = {
   slug: 'beta-segment',
-  quota: 650,
+  quota: 37,
   params: betaSegmentParams,
   build: (params, localIndex): Problem => {
     const [a, b] = params;
@@ -150,7 +150,7 @@ for (let k = 2; k <= 14; k += 1) {
 
 export const betaPowerFamily: GeneratedFamily = {
   slug: 'beta-power',
-  quota: 950,
+  quota: 37,
   params: betaPowerParams,
   build: (params, localIndex): Problem => {
     const [k, c, b] = params;
@@ -211,7 +211,7 @@ for (let k = 2; k <= 12; k += 1) {
 
 export const betaInfinityFamily: GeneratedFamily = {
   slug: 'beta-infinity',
-  quota: 300,
+  quota: 37,
   params: betaInfinityParams,
   build: (params, localIndex): Problem => {
     const [k, m, b] = params;

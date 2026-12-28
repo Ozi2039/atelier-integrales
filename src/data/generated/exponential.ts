@@ -20,7 +20,7 @@ for (let a = 2; a <= 40; a += 1) {
 
 export const expCosFamily: GeneratedFamily = {
   slug: 'exponentielle-cosinus',
-  quota: 1000,
+  quota: 36,
   params: expCosParams,
   build: (params, localIndex): Problem => {
     const [a, b] = params;
@@ -75,7 +75,7 @@ for (let a = 2; a <= 40; a += 1) {
 
 export const expSinFamily: GeneratedFamily = {
   slug: 'exponentielle-sinus',
-  quota: 1000,
+  quota: 36,
   params: expSinParams,
   build: (params, localIndex): Problem => {
     const [a, b] = params;
@@ -130,7 +130,7 @@ for (let a = 2; a <= 40; a += 1) {
 
 export const expSinOverXFamily: GeneratedFamily = {
   slug: 'sinus-sur-x',
-  quota: 700,
+  quota: 36,
   params: expSinOverXParams,
   build: (params, localIndex): Problem => {
     const [a, b] = params;

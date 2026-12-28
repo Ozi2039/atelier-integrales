@@ -1,9 +1,11 @@
+import { EXTRA_WRITING_SUBJECTS } from './plumeSubjectsExtra';
+
 /**
- * Daily writing subjects for La Plume. One subject is picked from the local
- * calendar day, so the same subject shows for the whole day and changes at
- * midnight. The subject is a suggestion: the writer can write about anything.
+ * Daily writing subjects for La Plume. The bank holds 500 subjects: the 48
+ * original ones followed by 452 new ones. The first undone subject in bank
+ * order is proposed; completed subjects never come back.
  */
-export const WRITING_SUBJECTS: readonly string[] = [
+const ORIGINAL_WRITING_SUBJECTS: readonly string[] = [
   'Décris une odeur qui te ramène aussitôt à un souvenir précis.',
   'Raconte une journée où tout a changé en dix minutes.',
   'Prends la défense d’une chose que tout le monde déteste : la file d’attente.',
@@ -54,19 +56,37 @@ export const WRITING_SUBJECTS: readonly string[] = [
   'Décris le goût d’un été de ton enfance.',
 ];
 
-const DAY_MS = 86_400_000;
+export const WRITING_SUBJECTS: readonly string[] = [
+  ...ORIGINAL_WRITING_SUBJECTS,
+  ...EXTRA_WRITING_SUBJECTS,
+];
 
-export interface DailyWritingSubject {
-  subject: string;
-  index: number;
-  total: number;
+export const TOTAL_WRITING_SUBJECTS = WRITING_SUBJECTS.length;
+
+/** Number of subjects in the old date-rotation bank, used to migrate history. */
+export const LEGACY_WRITING_SUBJECT_COUNT = ORIGINAL_WRITING_SUBJECTS.length;
+
+/** Subject at a bank index, or null when the index is out of range. */
+export function getWritingSubject(index: number): string | null {
+  if (!Number.isInteger(index) || index < 0 || index >= TOTAL_WRITING_SUBJECTS) {
+    return null;
+  }
+  return WRITING_SUBJECTS[index];
 }
 
-export function getDailyWritingSubject(date: Date): DailyWritingSubject {
-  const dayNumber = Math.floor(
-    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS,
-  );
-  const total = WRITING_SUBJECTS.length;
-  const index = ((dayNumber % total) + total) % total;
-  return { subject: WRITING_SUBJECTS[index], index, total };
+/** First subject, in bank order, that the user has not completed yet. */
+export function findNextUndoneSubjectIndex(doneIds: readonly string[]): number {
+  const done = new Set(doneIds);
+  for (let index = 0; index < TOTAL_WRITING_SUBJECTS; index += 1) {
+    if (!done.has(String(index))) return index;
+  }
+  return -1;
+}
+
+/** Subject index the old date rotation gave for a local date key. */
+export function legacySubjectIndexForDateKey(dateKey: string): number {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  const dayNumber = Math.floor(Date.UTC(year, month - 1, day) / 86_400_000);
+  const total = LEGACY_WRITING_SUBJECT_COUNT;
+  return ((dayNumber % total) + total) % total;
 }

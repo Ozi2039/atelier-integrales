@@ -8,7 +8,8 @@ import {
 } from 'react';
 import katex from 'katex';
 import type { Problem } from '../../data/problems';
-import { formatLongDate, getDailyProblem, toDateKey } from '../../lib/daily';
+import { formatLongDate, toDateKey } from '../../lib/daily';
+import { resolveDailyProblem, type DailyProblemEntry } from '../../lib/progress';
 import { isLeak } from '../../lib/leakGuard';
 import { buildStarterMessage } from '../../lib/starter';
 import {
@@ -34,6 +35,7 @@ import {
   SparkIcon,
 } from '../../components/Icons';
 import MathMarkdown from '../../components/MathMarkdown';
+import BankComplete from '../../components/BankComplete';
 
 const QUICK_PROMPTS = [
   'Je ne sais pas par où commencer',
@@ -59,18 +61,40 @@ function makeStarterMessage(problem: Problem): ChatMessage {
 interface IntegralChallengeProps {
   apiKey: string;
   provider: ProviderId;
+  completedIds: readonly string[];
   onOpenKeyDialog: () => void;
-  onActivityCompleted: () => void;
+  onActivityCompleted: (itemId: string) => void;
 }
 
-export default function IntegralChallenge({
+export default function IntegralChallenge(props: IntegralChallengeProps) {
+  const [today] = useState(() => new Date());
+  const dateKey = useMemo(() => toDateKey(today), [today]);
+  const [daily] = useState(() => resolveDailyProblem(dateKey, props.completedIds));
+
+  if (!daily) {
+    return (
+      <BankComplete
+        activity="integrale"
+        icon="∫"
+        eyebrow="Intégrale du jour"
+        total={500}
+        noun="intégrales du catalogue"
+      />
+    );
+  }
+
+  return <IntegralChallengeView {...props} today={today} daily={daily} />;
+}
+
+function IntegralChallengeView({
   apiKey,
   provider,
   onOpenKeyDialog,
   onActivityCompleted,
-}: IntegralChallengeProps) {
-  const [today] = useState(() => new Date());
-  const { problem, index, total } = useMemo(() => getDailyProblem(today), [today]);
+  today,
+  daily,
+}: IntegralChallengeProps & { today: Date; daily: DailyProblemEntry }) {
+  const { problem, index, total } = daily;
   const dateLabel = useMemo(() => formatLongDate(today), [today]);
   const currentChatKey = useMemo(
     () => chatStorageKey(toDateKey(today), problem.id),
@@ -246,7 +270,7 @@ export default function IntegralChallenge({
 
       if (sequence !== answerRequestSeq.current) return;
       setAnswerVerdict(verdict);
-      if (verdict === 'correct') onActivityCompleted();
+      if (verdict === 'correct') onActivityCompleted(problem.id);
     } catch (caught) {
       if (sequence !== answerRequestSeq.current) return;
       if (caught instanceof Error && caught.name === 'AbortError') return;

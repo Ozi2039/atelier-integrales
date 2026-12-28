@@ -1,43 +1,22 @@
-import type { Problem } from '../data/problems';
-import { TOTAL_PROBLEMS, getBankProblem } from '../data/bank';
-
 /**
- * The daily cycle starts on 24 December 2026. It advances by one problem per
- * local calendar day through the curated entries and then through the
- * generated bank, so everyone sees the same integral on the same date and no
- * integral repeats until the whole catalogue is done.
+ * The old daily cycle started on 24 December 2026 and advanced by one item per
+ * calendar day. The date helpers below are still used to anchor the legacy
+ * history migration; today's challenge is picked from what the user has not
+ * completed yet (see progress.ts).
  */
 export const CYCLE_ANCHOR = { year: 2026, month: 12, day: 24 } as const;
 const DAY_MS = 86_400_000;
 
-export interface DailyProblem {
-  problem: Problem;
-  index: number;
-  total: number;
-}
-
-function positiveMod(value: number, modulus: number): number {
-  return ((value % modulus) + modulus) % modulus;
-}
-
 /** UTC calendar day number, built from local calendar parts to avoid DST shifts. */
-function calendarDayNumber(date: Date): number {
-  return Math.floor(
-    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS,
-  );
+function calendarDayNumber(year: number, month: number, day: number): number {
+  return Math.floor(Date.UTC(year, month - 1, day) / DAY_MS);
 }
 
-export function getCycleIndex(date: Date, total: number = TOTAL_PROBLEMS): number {
-  if (total <= 0) return 0;
-  const anchorDay = Math.floor(
-    Date.UTC(CYCLE_ANCHOR.year, CYCLE_ANCHOR.month - 1, CYCLE_ANCHOR.day) / DAY_MS,
-  );
-  return positiveMod(calendarDayNumber(date) - anchorDay, total);
-}
-
-export function getDailyProblem(date: Date): DailyProblem {
-  const index = getCycleIndex(date);
-  return { problem: getBankProblem(index), index, total: TOTAL_PROBLEMS };
+/** Number of calendar days between the cycle anchor and a local date key. */
+export function daysSinceAnchorForDateKey(dateKey: string): number {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  const anchorDay = calendarDayNumber(CYCLE_ANCHOR.year, CYCLE_ANCHOR.month, CYCLE_ANCHOR.day);
+  return calendarDayNumber(year, month, day) - anchorDay;
 }
 
 export function toDateKey(date: Date): string {

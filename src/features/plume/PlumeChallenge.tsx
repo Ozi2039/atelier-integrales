@@ -5,8 +5,12 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react';
-import { getDailyWritingSubject } from '../../data/plumeSubjects';
 import { formatLongDate, toDateKey } from '../../lib/daily';
+import {
+  resolveDailySubject,
+  subjectEntryAt,
+  type DailySubjectEntry,
+} from '../../lib/progress';
 import {
   PLUME_DAILY_GOAL,
   PLUME_TEXT_MAX_LENGTH,
@@ -30,28 +34,57 @@ import {
 import type { ProviderId } from '../../lib/providers';
 import { TutorRequestError } from '../../lib/tutor';
 import { CheckIcon, SparkIcon } from '../../components/Icons';
+import BankComplete from '../../components/BankComplete';
 
 interface PlumeChallengeProps {
   apiKey: string;
   provider: ProviderId;
+  completedIds: readonly string[];
   onOpenKeyDialog: () => void;
-  onActivityCompleted: () => void;
+  onActivityCompleted: (itemId: string) => void;
 }
 
 function typeLabel(type: PlumeErrorType): string {
   return type === 'autre' ? 'Erreur' : PLUME_TYPE_LABELS[type];
 }
 
-export default function PlumeChallenge({
+export default function PlumeChallenge(props: PlumeChallengeProps) {
+  const [today] = useState(() => new Date());
+  const dateKey = useMemo(() => toDateKey(today), [today]);
+  const [subject] = useState<DailySubjectEntry | null>(() => {
+    const goal = loadPlumeGoal(dateKey);
+    if (goal.sujet !== null) {
+      const credited = subjectEntryAt(goal.sujet);
+      if (credited) return credited;
+    }
+    return resolveDailySubject(dateKey, props.completedIds);
+  });
+
+  if (!subject) {
+    return (
+      <BankComplete
+        activity="plume"
+        icon="P"
+        eyebrow="La Plume · Écriture"
+        total={500}
+        noun="sujets de La Plume"
+      />
+    );
+  }
+
+  return <PlumeChallengeView {...props} today={today} subject={subject} />;
+}
+
+function PlumeChallengeView({
   apiKey,
   provider,
   onOpenKeyDialog,
   onActivityCompleted,
-}: PlumeChallengeProps) {
-  const [today] = useState(() => new Date());
+  today,
+  subject,
+}: PlumeChallengeProps & { today: Date; subject: DailySubjectEntry }) {
   const dateKey = useMemo(() => toDateKey(today), [today]);
   const dateLabel = useMemo(() => formatLongDate(today), [today]);
-  const subject = useMemo(() => getDailyWritingSubject(today), [today]);
   const textStorageKey = useMemo(() => plumeTextStorageKey(dateKey), [dateKey]);
 
   const [text, setText] = useState(() => loadStoredText(textStorageKey));
@@ -77,12 +110,18 @@ export default function PlumeChallenge({
     else saveStoredText(textStorageKey, text);
   }, [text, textStorageKey]);
 
-  // Reaching the daily word goal counts toward today's streak.
+  // Reaching the daily word goal completes today’s subject and counts toward
+  // the streak. The credited subject is saved so a reload cannot credit a
+  // second subject on the same day.
   useEffect(() => {
     if (reportedGoalRef.current || goal.mots < PLUME_DAILY_GOAL) return;
+    if (goal.sujet !== null) return;
     reportedGoalRef.current = true;
-    onActivityCompleted();
-  }, [goal.mots, onActivityCompleted]);
+    const updated: PlumeGoal = { ...goal, sujet: subject.index };
+    savePlumeGoal(updated);
+    setGoal(updated);
+    onActivityCompleted(String(subject.index));
+  }, [goal, subject.index, onActivityCompleted]);
 
   // Abort an in-flight check when the tab unmounts.
   useEffect(() => {

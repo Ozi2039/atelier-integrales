@@ -6,7 +6,7 @@ import {
   type FormEvent,
 } from 'react';
 import { formatLongDate, toDateKey } from '../../lib/daily';
-import { getDailyPuzzle } from '../../lib/puzzleDaily';
+import { resolveDailyPuzzle, type DailyPuzzleEntry } from '../../lib/progress';
 import {
   loadPuzzleProgress,
   removePuzzleProgress,
@@ -26,24 +26,47 @@ import {
   SparkIcon,
 } from '../../components/Icons';
 import MathMarkdown from '../../components/MathMarkdown';
+import BankComplete from '../../components/BankComplete';
 
 interface PuzzleChallengeProps {
   apiKey: string;
   provider: ProviderId;
+  completedIds: readonly string[];
   onOpenKeyDialog: () => void;
-  onActivityCompleted: () => void;
+  onActivityCompleted: (itemId: string) => void;
 }
 
-export default function PuzzleChallenge({
+export default function PuzzleChallenge(props: PuzzleChallengeProps) {
+  const [today] = useState(() => new Date());
+  const dateKey = useMemo(() => toDateKey(today), [today]);
+  const [daily] = useState(() => resolveDailyPuzzle(dateKey, props.completedIds));
+
+  if (!daily) {
+    return (
+      <BankComplete
+        activity="enigme"
+        icon="?"
+        eyebrow="Énigme du jour"
+        total={500}
+        noun="énigmes du catalogue"
+      />
+    );
+  }
+
+  return <PuzzleChallengeView {...props} today={today} daily={daily} />;
+}
+
+function PuzzleChallengeView({
   apiKey,
   provider,
   onOpenKeyDialog,
   onActivityCompleted,
-}: PuzzleChallengeProps) {
-  const [today] = useState(() => new Date());
+  today,
+  daily,
+}: PuzzleChallengeProps & { today: Date; daily: DailyPuzzleEntry }) {
   const dateKey = useMemo(() => toDateKey(today), [today]);
   const dateLabel = useMemo(() => formatLongDate(today), [today]);
-  const { puzzle, index, total } = useMemo(() => getDailyPuzzle(today), [today]);
+  const { puzzle, index, total } = daily;
 
   const [initial] = useState(() => loadPuzzleProgress(dateKey, puzzle.id));
   const [answerDraft, setAnswerDraft] = useState(initial.answer);
@@ -72,7 +95,7 @@ export default function PuzzleChallenge({
   useEffect(() => {
     if (reportedInitialRef.current) return;
     reportedInitialRef.current = true;
-    if (initial.verdict === 'correct') onActivityCompleted();
+    if (initial.verdict === 'correct') onActivityCompleted(puzzle.id);
   }, [initial.verdict, onActivityCompleted]);
 
   // Abort an in-flight check when the tab unmounts.
@@ -114,7 +137,7 @@ export default function PuzzleChallenge({
 
       if (sequence !== requestSeq.current) return;
       setVerdict(result);
-      if (result === 'correct') onActivityCompleted();
+      if (result === 'correct') onActivityCompleted(puzzle.id);
     } catch (caught) {
       if (sequence !== requestSeq.current) return;
       if (caught instanceof Error && caught.name === 'AbortError') return;

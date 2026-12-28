@@ -22,7 +22,7 @@ for (let n = 2; n <= 30; n += 1) {
 
 export const laplaceFamily: GeneratedFamily = {
   slug: 'laplace-polynome',
-  quota: 900,
+  quota: 37,
   params: laplaceParams,
   build: (params, localIndex): Problem => {
     const [n, a] = params;
@@ -84,7 +84,7 @@ for (let m = 1; m <= 15; m += 1) {
 
 export const gaussianFamily: GeneratedFamily = {
   slug: 'moment-gaussien',
-  quota: 400,
+  quota: 37,
   params: gaussianParams,
   build: (params, localIndex): Problem => {
     const [kind, m, parameter] = params;

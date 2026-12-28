@@ -2,6 +2,8 @@ import type { MathPuzzle } from './puzzles';
 
 export interface PuzzleFamily {
   slug: string;
+  /** Number of cases kept from this family in the reduced bank. */
+  quota: number;
   params: ReadonlyArray<readonly number[]>;
   build: (params: readonly number[], localIndex: number) => MathPuzzle;
 }
@@ -157,7 +159,8 @@ for (const m of [7, 9, 11, 13, 17, 19]) {
 
 const moduloFamily: PuzzleFamily = {
   slug: 'modulo-puissance',
-  params: moduloParams.slice(0, 50),
+  quota: 28,
+  params: moduloParams,
   build: ([a, n, m], localIndex) => {
     const remainder = modPow(a, n, m);
     const order = multiplicativeOrder(a, m);
@@ -199,7 +202,8 @@ for (const [a, b] of [
 
 const diophantienneFamily: PuzzleFamily = {
   slug: 'diophantienne',
-  params: diophantienneParams.slice(0, 46),
+  quota: 27,
+  params: diophantienneParams,
   build: ([a, b, n], localIndex) => {
     const answer = countPositiveSolutions(a, b, n);
     const x0 = firstPositiveX(a, b, n);
@@ -235,7 +239,8 @@ for (let a = 1; a <= 7; a += 1) {
 
 const vieteFamily: PuzzleFamily = {
   slug: 'viete',
-  params: vieteParams.slice(0, 48),
+  quota: 28,
+  params: vieteParams,
   build: ([a, b, c], localIndex) => {
     const sum = a + b + c;
     const pairSum = a * b + a * c + b * c;
@@ -277,7 +282,8 @@ for (const base of [2, 3, 5]) {
 
 const expLogFamily: PuzzleFamily = {
   slug: 'equation-exponentielle',
-  params: expLogParams.slice(0, 48),
+  quota: 28,
+  params: expLogParams,
   build: ([base, p, q], localIndex) => {
     const root1 = base ** p;
     const root2 = base ** q;
@@ -316,7 +322,8 @@ for (const a of [1, 2, 3]) {
 
 const integraleFamily: PuzzleFamily = {
   slug: 'integrale-polynome',
-  params: integraleParams.slice(0, 48),
+  quota: 28,
+  params: integraleParams,
   build: ([a, p, q, r], localIndex) => {
     const numerator = 2 * p * a ** 3 + 3 * q * a ** 2 + 6 * r * a;
     const answer = fractionLatex(numerator, 6);
@@ -360,7 +367,8 @@ for (const s of [2, 3, 4]) probaParams.push([3, s]);
 
 const probaFamily: PuzzleFamily = {
   slug: 'probabilite-conditionnelle',
-  params: probaParams.slice(0, 40),
+  quota: 26,
+  params: probaParams,
   build: (params, localIndex) => {
     const kind = params[0];
     if (kind === 0) {
@@ -463,7 +471,8 @@ for (let m = 1; m <= 8; m += 1) {
 
 const cheminsFamily: PuzzleFamily = {
   slug: 'chemins-grille',
-  params: cheminsParams.slice(0, 36),
+  quota: 26,
+  params: cheminsParams,
   build: ([m, n], localIndex) => {
     const answer = binomial(m + n, m);
     return generated('chemins-grille', localIndex, {
@@ -498,7 +507,8 @@ for (const a of [2, 3]) {
 
 const recurrenceFamily: PuzzleFamily = {
   slug: 'recurrence-affine',
-  params: recurrenceParams.slice(0, 44),
+  quota: 27,
+  params: recurrenceParams,
   build: ([a, b, c, rank], localIndex) => {
     let value = c;
     for (let step = 0; step < rank; step += 1) value = a * value + b;
@@ -540,7 +550,8 @@ for (const c of [-11, -8, -6, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 9, 10, 12, 13
 
 const distanceFamily: PuzzleFamily = {
   slug: 'distance-droite',
-  params: distanceParams.slice(0, 48),
+  quota: 28,
+  params: distanceParams,
   build: ([x0, y0, c], localIndex) => {
     const numerator = Math.abs(3 * x0 + 4 * y0 + c);
     const answer = fractionLatex(numerator, 5);
@@ -592,7 +603,8 @@ for (const [legA, legB, hyp] of TRIGO_TRIPLES) {
 
 const trigoFamily: PuzzleFamily = {
   slug: 'angle-double',
-  params: trigoParams.slice(0, 36),
+  quota: 26,
+  params: trigoParams,
   build: ([s, o, c, fn], localIndex) => {
     return generated('angle-double', localIndex, {
       title: 'L’angle double',
@@ -640,7 +652,8 @@ for (let a = 1; a <= 5 && complexeParams.length < 60; a += 1) {
 
 const complexeFamily: PuzzleFamily = {
   slug: 'quotient-complexe',
-  params: complexeParams.slice(0, 48),
+  quota: 28,
+  params: complexeParams,
   build: ([a, b, c, d], localIndex) => {
     const numerator = b * c - a * d;
     const denominator = c * c + d * d;
@@ -675,7 +688,8 @@ for (let a = 1; a <= 12; a += 1) {
 
 const amgmFamily: PuzzleFamily = {
   slug: 'minimum-amgm',
-  params: amgmParams.slice(0, 28),
+  quota: 22,
+  params: amgmParams,
   build: ([a, b], localIndex) => {
     const root = Math.round(Math.sqrt(a * b));
     const minimum = 2 * root;
@@ -702,6 +716,7 @@ const amgmFamily: PuzzleFamily = {
 
 const derangementsFamily: PuzzleFamily = {
   slug: 'derangements',
+  quota: 7,
   params: [[4], [5], [6], [7], [8], [9], [10]],
   build: ([n], localIndex) => {
     const answer = derangements(n);
@@ -733,7 +748,8 @@ for (let m = 7; m <= 30 && inverseParams.length < 80; m += 1) {
 
 const inverseFamily: PuzzleFamily = {
   slug: 'inverse-modulaire',
-  params: inverseParams.slice(0, 40),
+  quota: 26,
+  params: inverseParams,
   build: ([a, m], localIndex) => {
     const inverse = modInverse(a, m);
     const k = (a * inverse - 1) / m;
@@ -777,6 +793,7 @@ const HERON_TRIANGLES: ReadonlyArray<readonly [number, number, number]> = [
 
 const heronFamily: PuzzleFamily = {
   slug: 'heron',
+  quota: 16,
   params: HERON_TRIANGLES.map(([a, b, c]) => [a, b, c]),
   build: ([a, b, c], localIndex) => {
     const semi = (a + b + c) / 2;
@@ -812,7 +829,8 @@ for (let q = 2; q <= 9; q += 1) {
 
 const serieFamily: PuzzleFamily = {
   slug: 'serie-geometrique',
-  params: serieParams.slice(0, 36),
+  quota: 26,
+  params: serieParams,
   build: ([p, q, start], localIndex) => {
     const answer = start === 0 ? fractionLatex(q, q - p) : fractionLatex(p, q - p);
     const startLabel = start === 0 ? 'n=0' : 'n=1';
@@ -851,7 +869,8 @@ for (let n = 4; n <= 9; n += 1) {
 
 const binomeFamily: PuzzleFamily = {
   slug: 'coefficient-binome',
-  params: binomeParams.slice(0, 40),
+  quota: 26,
+  params: binomeParams,
   build: ([n, k, a, b], localIndex) => {
     const choose = binomial(n, k);
     const answer = choose * a ** (n - k) * b ** k;
@@ -885,7 +904,8 @@ for (const n of valuationNs) {
 
 const valuationFamily: PuzzleFamily = {
   slug: 'valuation-factorielle',
-  params: valuationParams.slice(0, 28),
+  quota: 22,
+  params: valuationParams,
   build: ([n, p], localIndex) => {
     const exponent = vpFactorial(n, p);
     const floors: number[] = [];
@@ -918,6 +938,7 @@ for (let radius = 3; radius <= 12; radius += 1) reseauParams.push([radius]);
 
 const reseauFamily: PuzzleFamily = {
   slug: 'points-reseau',
+  quota: 10,
   params: reseauParams,
   build: ([radius], localIndex) => {
     const answer = latticePoints(radius);
@@ -947,6 +968,7 @@ for (const faces of [4, 6, 8, 10, 12, 20]) {
 
 const esperanceFamily: PuzzleFamily = {
   slug: 'esperance-gain',
+  quota: 22,
   params: esperanceParams,
   build: ([faces, price], localIndex) => {
     const average = fractionLatex(faces + 1, 2);
@@ -997,14 +1019,33 @@ const FAMILIES: PuzzleFamily[] = [
 interface PuzzleCatalogEntry {
   family: PuzzleFamily;
   params: readonly number[];
+  /** Index of the case in the full family list, used to keep stable ids. */
   localIndex: number;
+}
+
+/** Picks indices spread evenly across a family, keeping the first and the last. */
+export function pickEvenlyIndices(length: number, count: number): number[] {
+  if (count <= 0) return [];
+  if (count >= length) return Array.from({ length }, (_, index) => index);
+  if (count === 1) return [Math.floor((length - 1) / 2)];
+  const indices: number[] = [];
+  for (let step = 0; step < count; step += 1) {
+    indices.push(Math.round((step * (length - 1)) / (count - 1)));
+  }
+  return indices;
 }
 
 const CATALOG: PuzzleCatalogEntry[] = [];
 for (const family of FAMILIES) {
-  family.params.forEach((params, localIndex) => {
-    CATALOG.push({ family, params, localIndex });
-  });
+  const indices = pickEvenlyIndices(family.params.length, family.quota);
+  if (indices.length !== family.quota) {
+    throw new Error(
+      `Famille ${family.slug} : ${indices.length} cas disponibles pour un quota de ${family.quota}.`,
+    );
+  }
+  for (const localIndex of indices) {
+    CATALOG.push({ family, params: family.params[localIndex], localIndex });
+  }
 }
 
 export const GENERATED_PUZZLE_COUNT = CATALOG.length;
@@ -1015,4 +1056,13 @@ export function getGeneratedPuzzle(index: number): MathPuzzle {
     throw new RangeError(`Énigme générée introuvable : ${index}`);
   }
   return entry.family.build(entry.params, entry.localIndex);
+}
+
+/** Stable id of a generated puzzle, without building its full dossier. */
+export function getGeneratedPuzzleId(index: number): string {
+  const entry = CATALOG[index];
+  if (!entry) {
+    throw new RangeError(`Énigme générée introuvable : ${index}`);
+  }
+  return `gen-enigme-${entry.family.slug}-${String(entry.localIndex + 1).padStart(4, '0')}`;
 }
