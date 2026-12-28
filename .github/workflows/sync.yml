@@ -1,0 +1,28 @@
+name: Sync source
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and extract
+        run: |
+          curl -sSL -o /tmp/src.tgz "${{ inputs.url }}"
+          tar -xzf /tmp/src.tgz -C .
+          rm -f src/lib/puzzleDaily.ts
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "feat: 500-item banks, no-repeat queue, progress section"
+          git push
