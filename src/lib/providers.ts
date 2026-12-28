@@ -1,5 +1,5 @@
 /**
- * AI providers supported by Daily Integral. Both expose an OpenAI-compatible
+ * AI providers supported by L’Atelier du jour. Both expose an OpenAI-compatible
  * chat completions endpoint, so the same prompts and parsers work for both.
  */
 export type ProviderId = 'deepseek' | 'openrouter';

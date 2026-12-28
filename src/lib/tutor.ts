@@ -49,7 +49,7 @@ export function buildTutorSystemPrompt(problem: Problem): string {
     .join('\n');
   const forbidden = problem.forbiddenForms.map((form) => `« ${form} »`).join(' ; ');
 
-  return `Tu es le tuteur de « Daily Integral », une application de mathématiques pour un étudiant francophone qui a terminé le calcul intégral au cégep et veut développer son intuition sur des intégrales définies plus avancées.
+  return `Tu es le tuteur de « L’Atelier du jour », une application de mathématiques pour un étudiant francophone qui a terminé le calcul intégral au cégep et veut développer son intuition sur des intégrales définies plus avancées.
 
 TON RÔLE : aider l’étudiant à trouver lui-même la valeur de l’intégrale du jour, par le questionnement socratique. Tu ne résous jamais l’exercice à sa place.
 
@@ -226,7 +226,7 @@ export async function requestCompletion({
     body.thinking = { type: 'disabled' };
     if (jsonMode) body.response_format = { type: 'json_object' };
   } else {
-    headers['X-Title'] = 'Daily-Integral';
+    headers['X-Title'] = 'L-Atelier-du-jour';
     if (reasoning) body.reasoning = reasoning;
   }
 

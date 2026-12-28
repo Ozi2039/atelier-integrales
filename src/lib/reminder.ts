@@ -16,7 +16,7 @@ export const DEFAULT_REMINDER: ReminderSettings = {
   lastNotifiedDate: '',
 };
 
-export const REMINDER_TITLE = 'Daily Integral';
+export const REMINDER_TITLE = 'L’Atelier du jour';
 export const REMINDER_BODY = 'Ton défi du jour t’attend : intégrale, plume ou énigme.';
 
 export function isValidTime(value: string): boolean {

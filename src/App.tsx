@@ -399,14 +399,8 @@ export default function App() {
   return (
     <div className="app">
       <header className="site-header">
-        <a className="brand" href="./" aria-label="Daily Integral, accueil">
-          <span className="brand-mark" aria-hidden="true">
-            ∫
-          </span>
-          <span className="brand-text">
-            <span className="brand-name">Daily Integral</span>
-            <span className="brand-sub">Intégrale · Plume · Énigme</span>
-          </span>
+        <a className="site-title" href="./" aria-label="L’Atelier du jour, accueil">
+          L’Atelier du jour
         </a>
         <div className="header-actions">
           <button
@@ -587,7 +581,7 @@ export default function App() {
           <p className="privacy-note">
             <BellIcon />
             <span>
-              Le rappel s’affiche seulement quand Daily Integral est ouvert dans un onglet
+              Le rappel s’affiche seulement quand L’Atelier du jour est ouvert dans un onglet
               de ce navigateur, même en arrière-plan. Le navigateur peut le retarder si
               l’onglet est resté longtemps inactif.
             </span>

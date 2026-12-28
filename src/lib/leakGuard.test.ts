@@ -303,7 +303,7 @@ describe('validation des réponses par IA', () => {
   it('demande un verdict binaire et tolère les variantes typographiques', () => {
     const problem = byId('fraction-qui-se-retourne');
     const prompt = buildValidatorSystemPrompt(problem);
-    expect(prompt).toContain('Daily Integral');
+    expect(prompt).toContain('L’Atelier du jour');
     expect(prompt).toContain('aucune catégorie intermédiaire');
     expect(prompt).toContain('variations typographiques');
     expect(prompt).toContain(problem.finalAnswer);
@@ -335,7 +335,7 @@ describe('validation des réponses par IA', () => {
     const [url, init] = (fetchMock.mock.calls as unknown as Array<[string, RequestInit]>)[0];
     expect(url).toBe('https://openrouter.ai/api/v1/chat/completions');
     const headers = init.headers as Record<string, string>;
-    expect(headers['X-Title']).toBe('Daily-Integral');
+    expect(headers['X-Title']).toBe('L-Atelier-du-jour');
     const body = JSON.parse(String(init.body)) as {
       model: string;
       temperature: number;

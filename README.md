@@ -1,4 +1,4 @@
-# Daily Integral
+# L’Atelier du jour
 
 Trois défis quotidiens au choix : une **intégrale définie** avec un tuteur socratique, un **texte en français** à corriger soi-même avec **La Plume**, ou un **problème de mathématiques** à indices. Le but : choisir un défi par jour pour garder l’esprit en mouvement.
 
@@ -47,7 +47,7 @@ Reprise du dépôt [Ozi2039/plume](https://github.com/Ozi2039/plume), intégrée
 
 - Le bouton « Rappel » dans l’en-tête ouvre le réglage : heure (format 24 h) et activation. Le navigateur demande alors l’autorisation d’afficher des notifications.
 - Le rappel s’affiche une fois par jour à l’heure choisie, avec un message qui invite à faire le défi du jour. Les réglages (activation, heure, dernière date de rappel) sont gardés sous `daily-integral:rappel`.
-- **Limite importante** : le site est statique et sans serveur. Le rappel fonctionne seulement quand Daily Integral est ouvert dans un onglet du navigateur (il peut être en arrière-plan) ; le navigateur peut le retarder si l’onglet est resté longtemps inactif. Il ne s’affiche pas si le site est entièrement fermé.
+- **Limite importante** : le site est statique et sans serveur. Le rappel fonctionne seulement quand L’Atelier du jour est ouvert dans un onglet du navigateur (il peut être en arrière-plan) ; le navigateur peut le retarder si l’onglet est resté longtemps inactif. Il ne s’affiche pas si le site est entièrement fermé.
 - Si les notifications sont bloquées, le dialogue explique comment les autoriser dans les réglages du navigateur.
 
 ## Démarrer en local
