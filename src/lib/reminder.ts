@@ -1,4 +1,6 @@
+import type { ActivityId } from '../types';
 import { toDateKey } from './daily';
+import { ACTIVITY_LABELS } from './streak';
 
 export interface ReminderSettings {
   enabled: boolean;
@@ -17,7 +19,11 @@ export const DEFAULT_REMINDER: ReminderSettings = {
 };
 
 export const REMINDER_TITLE = 'L’Atelier du jour';
-export const REMINDER_BODY = 'Ton défi du jour t’attend : intégrale, plume ou énigme.';
+
+/** Notification body: suggests the challenge chosen from the completion history. */
+export function buildReminderBody(activity: ActivityId): string {
+  return `Ton défi du jour t’attend. Suggestion : ${ACTIVITY_LABELS[activity]}.`;
+}
 
 export function isValidTime(value: string): boolean {
   return REMINDER_TIME_PATTERN.test(value);

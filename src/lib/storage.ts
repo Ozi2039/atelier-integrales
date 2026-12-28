@@ -5,6 +5,7 @@ import {
   type ReminderSettings,
 } from './reminder';
 import type { ProviderId } from './providers';
+import { isValidDateKey, type DayRecord } from './streak';
 
 /** Kept under the old name so existing saved keys are reused. */
 const KEY_STORAGE = 'daily-integral:openrouter-key';
@@ -12,6 +13,8 @@ const PROVIDER_STORAGE = 'daily-integral:provider';
 const REMINDER_STORAGE = 'daily-integral:rappel';
 const CHAT_PREFIX = 'daily-integral:chat:';
 const ACTIVITY_PREFIX = 'daily-integral:defi:';
+const COMPLETED_PREFIX = 'daily-integral:fait:';
+const ACTIVITY_IDS: readonly ActivityId[] = ['integrale', 'plume', 'enigme'];
 const PLUME_GOAL_STORAGE = 'daily-integral:plume:objectif';
 const PLUME_TEXT_PREFIX = 'daily-integral:plume:texte:';
 const PUZZLE_PROGRESS_PREFIX = 'daily-integral:enigme:';
@@ -351,6 +354,61 @@ export function removePuzzleProgress(dateKey: string, puzzleId: string): void {
   } catch {
     // Nothing to clean up if storage is unavailable.
   }
+}
+
+export function completedStorageKey(dateKey: string): string {
+  return `${COMPLETED_PREFIX}${dateKey}`;
+}
+
+function parseCompletedActivities(raw: string | null): ActivityId[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return ACTIVITY_IDS.filter((id) => parsed.includes(id));
+  } catch {
+    return [];
+  }
+}
+
+/** Challenges completed on a given day (empty when nothing is recorded). */
+export function loadCompletedActivities(dateKey: string): ActivityId[] {
+  try {
+    return parseCompletedActivities(window.localStorage.getItem(completedStorageKey(dateKey)));
+  } catch {
+    return [];
+  }
+}
+
+/** Records a completed challenge for the day and returns the day's completed list. */
+export function markActivityDone(dateKey: string, activity: ActivityId): ActivityId[] {
+  const current = loadCompletedActivities(dateKey);
+  if (current.includes(activity)) return current;
+  const updated = ACTIVITY_IDS.filter((id) => id === activity || current.includes(id));
+  try {
+    window.localStorage.setItem(completedStorageKey(dateKey), JSON.stringify(updated));
+  } catch {
+    // Completion stays usable for this session even if storage is unavailable.
+  }
+  return updated;
+}
+
+/** Completed challenges for every recorded day, sorted from oldest to newest. */
+export function loadActivityHistory(): DayRecord[] {
+  const days: DayRecord[] = [];
+  try {
+    for (let index = 0; index < window.localStorage.length; index += 1) {
+      const key = window.localStorage.key(index);
+      if (!key || !key.startsWith(COMPLETED_PREFIX)) continue;
+      const date = key.slice(COMPLETED_PREFIX.length);
+      if (!isValidDateKey(date)) continue;
+      const activities = loadCompletedActivities(date);
+      if (activities.length > 0) days.push({ date, activities });
+    }
+  } catch {
+    return [];
+  }
+  return days.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 function isChatMessage(value: unknown): value is ChatMessage {

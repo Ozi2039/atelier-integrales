@@ -46,9 +46,16 @@ Reprise du dépôt [Ozi2039/plume](https://github.com/Ozi2039/plume), intégrée
 ### Rappel quotidien
 
 - Le bouton « Rappel » dans l’en-tête ouvre le réglage : heure (format 24 h) et activation. Le navigateur demande alors l’autorisation d’afficher des notifications.
-- Le rappel s’affiche une fois par jour à l’heure choisie, avec un message qui invite à faire le défi du jour. Les réglages (activation, heure, dernière date de rappel) sont gardés sous `daily-integral:rappel`.
+- Le rappel s’affiche une fois par jour à l’heure choisie. Le message suggère l’un des trois défis selon ceux déjà terminés : le défi fait le moins récemment, puis le moins souvent, en ignorant ce qui est déjà terminé aujourd’hui s’il reste un choix. Les réglages (activation, heure, dernière date de rappel) sont gardés sous `daily-integral:rappel`.
 - **Limite importante** : le site est statique et sans serveur. Le rappel fonctionne seulement quand L’Atelier du jour est ouvert dans un onglet du navigateur (il peut être en arrière-plan) ; le navigateur peut le retarder si l’onglet est resté longtemps inactif. Il ne s’affiche pas si le site est entièrement fermé.
 - Si les notifications sont bloquées, le dialogue explique comment les autoriser dans les réglages du navigateur.
+
+### Série quotidienne
+
+- Un jour compte quand tu termines au moins un défi : verdict `correct` à l’intégrale ou à l’énigme, ou objectif de 100 mots atteint avec La Plume.
+- Les défis terminés sont gardés par jour sous `daily-integral:fait:AAAA-MM-JJ` (liste JSON des identifiants `integrale`, `plume`, `enigme`).
+- Le bouton flamme de l’en-tête montre la série actuelle. Son dialogue affiche la série actuelle, la meilleure série, le nombre de jours terminés et les 7 derniers jours.
+- La série reste active pendant la journée si hier a été terminé ; elle tombe à zéro après une journée complète sans défi terminé. Elle est calculée à partir de l’historique local, sans serveur.
 
 ## Démarrer en local
 
@@ -117,12 +124,13 @@ src/
     puzzleDaily.ts            choix déterministe de l’énigme du jour
     providers.ts              fournisseurs DeepSeek direct et OpenRouter, modèles, détection de clé
     reminder.ts               heure du rappel, calcul du prochain rappel, déclenchement quotidien
+    streak.ts                 série quotidienne, historique par jour, suggestion du défi
     tutor.ts                  prompt système, appel IA partagé (DeepSeek/OpenRouter), erreurs
     validator.ts              vérification IA binaire (intégrale et énigme)
     plume.ts                  prompt La Plume, analyse JSON, comptage des mots
     leakGuard.ts              détection des valeurs finales dans les réponses
     starter.ts                construction du message « Point de départ »
-    storage.ts                clé, fournisseur, rappel, défi du jour, conversations, objectif, progression
+    storage.ts                clé, fournisseur, rappel, défi du jour, défis terminés, conversations, objectif, progression
     markdown.ts               normalisation des délimiteurs LaTeX
     leakGuard.test.ts         tests (intégrales, IA, validation)
     challenges.test.ts        tests (La Plume, énigmes, stockage)

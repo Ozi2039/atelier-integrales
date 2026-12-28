@@ -117,6 +117,7 @@ a {
   line-height: 1.1;
   letter-spacing: -0.02em;
   text-decoration: none;
+  white-space: nowrap;
   border-radius: 10px;
 }
 
@@ -131,7 +132,8 @@ a {
 }
 
 .key-button,
-.reminder-button {
+.reminder-button,
+.streak-button {
   display: inline-flex;
   align-items: center;
   gap: 9px;
@@ -151,7 +153,8 @@ a {
 }
 
 .key-button:hover,
-.reminder-button:hover {
+.reminder-button:hover,
+.streak-button:hover {
   background: var(--paper);
   border-color: rgba(22, 37, 29, 0.34);
   transform: translateY(-1px);
@@ -160,6 +163,27 @@ a {
 .key-button.is-ready,
 .reminder-button.is-ready {
   border-color: rgba(63, 122, 88, 0.35);
+}
+
+.streak-button {
+  font-variant-numeric: tabular-nums;
+}
+
+.streak-button svg {
+  color: #b7653f;
+}
+
+.streak-button.is-on {
+  border-color: rgba(183, 101, 63, 0.4);
+  background: #fdf3ea;
+}
+
+.streak-button.is-on svg {
+  color: var(--accent-dark);
+}
+
+.streak-value {
+  font-weight: 800;
 }
 
 .btn-label-short {
@@ -1571,6 +1595,147 @@ a {
   color: #345c47;
 }
 
+.reminder-suggestion {
+  margin: 0 0 14px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper-soft);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.reminder-suggestion strong {
+  color: var(--ink);
+}
+
+/* ---------- Streak ---------- */
+
+.streak-icon {
+  border-color: #f0cfae;
+  background: #fbeedf;
+  color: var(--accent-dark);
+}
+
+.streak-stats {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  gap: 8px;
+}
+
+.streak-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper-soft);
+}
+
+.streak-stat.is-main {
+  border-color: rgba(183, 101, 63, 0.32);
+  background: #fdf3ea;
+}
+
+.streak-stat span {
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.streak-stat strong {
+  font-family: var(--font-display);
+  font-size: 1.16rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.streak-stat.is-main strong {
+  color: var(--accent-dark);
+}
+
+.streak-today {
+  margin: 12px 2px 0;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.streak-today.is-done {
+  color: #345c47;
+  font-weight: 600;
+}
+
+.streak-days {
+  margin-top: 16px;
+}
+
+.streak-day-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.streak-day {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--paper-soft);
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.streak-day.is-today {
+  border-color: #d4cab7;
+}
+
+.streak-day.is-done {
+  color: var(--ink-soft);
+}
+
+.streak-day-date {
+  font-weight: 600;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+.streak-day-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.streak-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #eaf3ec;
+  color: #345c47;
+  font-size: 0.68rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.streak-day-empty {
+  color: #b1a897;
+}
+
+.streak-suggestion {
+  margin-top: 14px;
+}
+
 /* ---------- Motion ---------- */
 
 @keyframes message-in {
@@ -2761,28 +2926,42 @@ a {
 
 @media (max-width: 560px) {
   .site-header {
-    gap: 10px;
+    gap: 8px;
   }
 
   .site-title {
-    font-size: 1.22rem;
+    font-size: 1rem;
   }
 
   .header-actions {
-    gap: 6px;
+    gap: 4px;
   }
 
   .key-button,
-  .reminder-button {
-    gap: 6px;
-    padding: 8px 10px;
+  .reminder-button,
+  .streak-button {
+    gap: 4px;
+    padding: 8px 8px;
     font-size: 0.72rem;
   }
 
   .key-button svg,
-  .reminder-button svg {
+  .reminder-button svg,
+  .streak-button svg {
     width: 16px;
     height: 16px;
+  }
+
+  .streak-stats {
+    gap: 6px;
+  }
+
+  .streak-stat {
+    padding: 9px 9px;
+  }
+
+  .streak-stat strong {
+    font-size: 1rem;
   }
 
   .btn-label-full {

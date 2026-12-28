@@ -35,6 +35,7 @@ interface PlumeChallengeProps {
   apiKey: string;
   provider: ProviderId;
   onOpenKeyDialog: () => void;
+  onActivityCompleted: () => void;
 }
 
 function typeLabel(type: PlumeErrorType): string {
@@ -45,6 +46,7 @@ export default function PlumeChallenge({
   apiKey,
   provider,
   onOpenKeyDialog,
+  onActivityCompleted,
 }: PlumeChallengeProps) {
   const [today] = useState(() => new Date());
   const dateKey = useMemo(() => toDateKey(today), [today]);
@@ -61,6 +63,7 @@ export default function PlumeChallenge({
   const abortRef = useRef<AbortController | null>(null);
   const requestSeq = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const reportedGoalRef = useRef(false);
 
   const hasKey = apiKey.length > 0;
   const wordCount = useMemo(() => countWords(text), [text]);
@@ -73,6 +76,13 @@ export default function PlumeChallenge({
     if (text.length === 0) removeStoredText(textStorageKey);
     else saveStoredText(textStorageKey, text);
   }, [text, textStorageKey]);
+
+  // Reaching the daily word goal counts toward today's streak.
+  useEffect(() => {
+    if (reportedGoalRef.current || goal.mots < PLUME_DAILY_GOAL) return;
+    reportedGoalRef.current = true;
+    onActivityCompleted();
+  }, [goal.mots, onActivityCompleted]);
 
   // Abort an in-flight check when the tab unmounts.
   useEffect(() => {

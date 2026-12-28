@@ -31,12 +31,14 @@ interface PuzzleChallengeProps {
   apiKey: string;
   provider: ProviderId;
   onOpenKeyDialog: () => void;
+  onActivityCompleted: () => void;
 }
 
 export default function PuzzleChallenge({
   apiKey,
   provider,
   onOpenKeyDialog,
+  onActivityCompleted,
 }: PuzzleChallengeProps) {
   const [today] = useState(() => new Date());
   const dateKey = useMemo(() => toDateKey(today), [today]);
@@ -52,6 +54,7 @@ export default function PuzzleChallenge({
 
   const abortRef = useRef<AbortController | null>(null);
   const requestSeq = useRef(0);
+  const reportedInitialRef = useRef(false);
 
   const hasKey = apiKey.length > 0;
   const hasProgress =
@@ -64,6 +67,13 @@ export default function PuzzleChallenge({
   useEffect(() => {
     savePuzzleProgress(dateKey, puzzle.id, { answer: answerDraft, hintsShown, verdict });
   }, [dateKey, puzzle.id, answerDraft, hintsShown, verdict]);
+
+  // A puzzle already marked correct counts toward today's streak.
+  useEffect(() => {
+    if (reportedInitialRef.current) return;
+    reportedInitialRef.current = true;
+    if (initial.verdict === 'correct') onActivityCompleted();
+  }, [initial.verdict, onActivityCompleted]);
 
   // Abort an in-flight check when the tab unmounts.
   useEffect(() => {
@@ -104,6 +114,7 @@ export default function PuzzleChallenge({
 
       if (sequence !== requestSeq.current) return;
       setVerdict(result);
+      if (result === 'correct') onActivityCompleted();
     } catch (caught) {
       if (sequence !== requestSeq.current) return;
       if (caught instanceof Error && caught.name === 'AbortError') return;

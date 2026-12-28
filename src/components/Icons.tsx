@@ -46,6 +46,19 @@ export function BellIcon() {
   );
 }
 
+export function FlameIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+      <path
+        d="M12 21.4c-3.4 0-5.9-2.3-5.9-5.5 0-3.4 3.1-4.9 3.7-8.7 1.8 1.3 2.6 2.8 2.7 4.6 1-.7 1.5-1.7 1.7-3 1.5 1.6 3.7 3.7 3.7 7.1 0 3.2-2.5 5.5-5.9 5.5z"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function LockIcon() {
   return (
     <svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true">

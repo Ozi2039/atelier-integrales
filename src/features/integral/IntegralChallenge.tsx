@@ -60,12 +60,14 @@ interface IntegralChallengeProps {
   apiKey: string;
   provider: ProviderId;
   onOpenKeyDialog: () => void;
+  onActivityCompleted: () => void;
 }
 
 export default function IntegralChallenge({
   apiKey,
   provider,
   onOpenKeyDialog,
+  onActivityCompleted,
 }: IntegralChallengeProps) {
   const [today] = useState(() => new Date());
   const { problem, index, total } = useMemo(() => getDailyProblem(today), [today]);
@@ -244,6 +246,7 @@ export default function IntegralChallenge({
 
       if (sequence !== answerRequestSeq.current) return;
       setAnswerVerdict(verdict);
+      if (verdict === 'correct') onActivityCompleted();
     } catch (caught) {
       if (sequence !== answerRequestSeq.current) return;
       if (caught instanceof Error && caught.name === 'AbortError') return;

@@ -16,6 +16,7 @@ import {
   requestPlumeReport,
 } from './plume';
 import {
+  buildReminderBody,
   formatNextReminder,
   formatReminderTime,
   hasPassedToday,
@@ -25,12 +26,16 @@ import {
 } from './reminder';
 import { PROVIDERS, inferProviderFromKey } from './providers';
 import {
+  completedStorageKey,
   getStoredActivity,
   getStoredKey,
   getStoredProvider,
+  loadActivityHistory,
+  loadCompletedActivities,
   loadPlumeGoal,
   loadPuzzleProgress,
   loadReminderSettings,
+  markActivityDone,
   puzzleProgressKey,
   removePuzzleProgress,
   removeStoredKey,
@@ -41,6 +46,12 @@ import {
   saveStoredActivity,
   saveStoredProvider,
 } from './storage';
+import {
+  recentDayKeys,
+  shiftDateKey,
+  suggestActivity,
+  summarizeStreak,
+} from './streak';
 import {
   OPENROUTER_MODEL,
   buildTutorSystemPrompt,
@@ -612,5 +623,122 @@ describe('rappel quotidien', () => {
       time: '18:00',
       lastNotifiedDate: '',
     });
+  });
+
+  it('suggère un défi dans la notification selon l’historique', () => {
+    expect(buildReminderBody('integrale')).toBe(
+      'Ton défi du jour t’attend. Suggestion : L’intégrale du jour.',
+    );
+    expect(buildReminderBody('plume')).toContain('La Plume');
+    expect(buildReminderBody('enigme')).toContain('L’énigme du jour');
+  });
+});
+
+describe('série quotidienne', () => {
+  it('calcule la série actuelle, la meilleure série et les jours terminés', () => {
+    expect(summarizeStreak([], '2026-12-28')).toEqual({
+      current: 0,
+      best: 0,
+      totalDays: 0,
+      todayDone: false,
+      lastDoneDate: null,
+    });
+
+    // Rien aujourd’hui, mais hier et avant-hier : la série reste active.
+    expect(summarizeStreak(['2026-12-26', '2026-12-27'], '2026-12-28')).toEqual({
+      current: 2,
+      best: 2,
+      totalDays: 2,
+      todayDone: false,
+      lastDoneDate: '2026-12-27',
+    });
+
+    // Aujourd’hui terminé : la série continue.
+    expect(
+      summarizeStreak(['2026-12-26', '2026-12-27', '2026-12-28'], '2026-12-28'),
+    ).toEqual({
+      current: 3,
+      best: 3,
+      totalDays: 3,
+      todayDone: true,
+      lastDoneDate: '2026-12-28',
+    });
+
+    // Un jour manqué casse la série, mais la meilleure série reste en mémoire.
+    const broken = summarizeStreak(
+      ['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-27'],
+      '2026-12-28',
+    );
+    expect(broken.current).toBe(1);
+    expect(broken.best).toBe(4);
+    expect(broken.totalDays).toBe(5);
+
+    // Série éteinte depuis deux jours.
+    expect(summarizeStreak(['2026-12-25', '2026-12-26'], '2026-12-28').current).toBe(0);
+    // Les doublons ne comptent qu’une fois.
+    expect(summarizeStreak(['2026-12-28', '2026-12-28'], '2026-12-28').totalDays).toBe(1);
+  });
+
+  it('passe le mois, l’année et les années bissextiles', () => {
+    expect(shiftDateKey('2026-12-31', 1)).toBe('2027-01-01');
+    expect(shiftDateKey('2026-03-01', -1)).toBe('2026-02-28');
+    expect(shiftDateKey('2028-03-01', -1)).toBe('2028-02-29');
+    expect(recentDayKeys('2027-01-02', 3)).toEqual([
+      '2026-12-31',
+      '2027-01-01',
+      '2027-01-02',
+    ]);
+    expect(summarizeStreak(['2026-12-31', '2027-01-01'], '2027-01-01').current).toBe(2);
+  });
+
+  it('suggère le défi fait le moins récemment, puis le moins souvent', () => {
+    expect(suggestActivity('2026-12-28', [])).toBe('integrale');
+
+    // Un défi jamais fait passe avant ceux déjà faits.
+    expect(
+      suggestActivity('2026-12-28', [{ date: '2026-12-27', activities: ['integrale'] }]),
+    ).toBe('plume');
+
+    const history = [
+      { date: '2026-12-25', activities: ['integrale' as const] },
+      { date: '2026-12-26', activities: ['integrale' as const, 'plume' as const] },
+      { date: '2026-12-27', activities: ['plume' as const, 'enigme' as const] },
+    ];
+    expect(suggestActivity('2026-12-28', history)).toBe('integrale');
+
+    // Un défi déjà terminé aujourd’hui est ignoré s’il reste un choix.
+    const withToday = [
+      ...history,
+      { date: '2026-12-28', activities: ['integrale' as const] },
+    ];
+    expect(suggestActivity('2026-12-28', withToday)).toBe('enigme');
+
+    // Les trois défis faits aujourd’hui : on choisit le moins souvent fait.
+    const allToday = [
+      { date: '2026-12-28', activities: ['integrale' as const, 'plume' as const, 'enigme' as const] },
+    ];
+    expect(suggestActivity('2026-12-28', allToday)).toBe('integrale');
+  });
+
+  it('enregistre les défis terminés par jour et relit l’historique trié', () => {
+    const storage = makeMemoryStorage();
+    vi.stubGlobal('window', { localStorage: storage });
+
+    expect(loadCompletedActivities('2026-12-28')).toEqual([]);
+    expect(markActivityDone('2026-12-28', 'enigme')).toEqual(['enigme']);
+    expect(markActivityDone('2026-12-28', 'enigme')).toEqual(['enigme']);
+    expect(markActivityDone('2026-12-28', 'integrale')).toEqual(['integrale', 'enigme']);
+    expect(completedStorageKey('2026-12-28')).toBe('daily-integral:fait:2026-12-28');
+    expect(loadCompletedActivities('2026-12-28')).toEqual(['integrale', 'enigme']);
+
+    storage.setItem('daily-integral:fait:2026-12-26', JSON.stringify(['plume']));
+    storage.setItem('daily-integral:fait:pas-une-date', JSON.stringify(['plume']));
+    storage.setItem('daily-integral:fait:2026-12-27', 'pas du json');
+    storage.setItem('daily-integral:fait:2026-12-24', JSON.stringify(['inconnu']));
+    storage.setItem('daily-integral:defi:2026-12-25', 'plume');
+    expect(loadActivityHistory()).toEqual([
+      { date: '2026-12-26', activities: ['plume'] },
+      { date: '2026-12-28', activities: ['integrale', 'enigme'] },
+    ]);
   });
 });

@@ -14,8 +14,8 @@ import {
   type ProviderId,
 } from './lib/providers';
 import {
-  REMINDER_BODY,
   REMINDER_TITLE,
+  buildReminderBody,
   formatNextReminder,
   formatReminderTime,
   hasPassedToday,
@@ -28,7 +28,9 @@ import {
   getStoredActivity,
   getStoredKey,
   getStoredProvider,
+  loadActivityHistory,
   loadReminderSettings,
+  markActivityDone,
   removeStoredKey,
   removeStoredProvider,
   saveReminderSettings,
@@ -36,8 +38,16 @@ import {
   saveStoredKey,
   saveStoredProvider,
 } from './lib/storage';
+import {
+  ACTIVITY_LABELS,
+  ACTIVITY_SHORT_LABELS,
+  recentDayKeys,
+  suggestActivity,
+  summarizeStreak,
+  type DayRecord,
+} from './lib/streak';
 import type { ActivityId } from './types';
-import { BellIcon, CloseIcon, KeyIcon, LockIcon } from './components/Icons';
+import { BellIcon, CloseIcon, FlameIcon, KeyIcon, LockIcon } from './components/Icons';
 import IntegralChallenge from './features/integral/IntegralChallenge';
 import PlumeChallenge from './features/plume/PlumeChallenge';
 import PuzzleChallenge from './features/puzzle/PuzzleChallenge';
@@ -114,11 +124,11 @@ function readNotificationPermission(): PermissionState {
   return window.Notification.permission;
 }
 
-function showDailyNotification() {
+function showDailyNotification(activity: ActivityId) {
   if (typeof window === 'undefined' || typeof window.Notification === 'undefined') return;
   try {
     const notification = new window.Notification(REMINDER_TITLE, {
-      body: REMINDER_BODY,
+      body: buildReminderBody(activity),
       tag: 'daily-integral-rappel',
       icon: './favicon.svg',
       lang: 'fr',
@@ -182,6 +192,15 @@ function DailyChooser({
   );
 }
 
+function formatShortDay(dateKey: string): string {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  return new Intl.DateTimeFormat('fr-FR', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  }).format(new Date(year, month - 1, day));
+}
+
 export default function App() {
   const [today] = useState(() => new Date());
   const dateKey = useMemo(() => toDateKey(today), [today]);
@@ -206,10 +225,22 @@ export default function App() {
   const [draftReminderEnabled, setDraftReminderEnabled] = useState(false);
   const [reminderError, setReminderError] = useState<string | null>(null);
   const reminderDialogRef = useRef<HTMLDialogElement>(null);
+  const streakDialogRef = useRef<HTMLDialogElement>(null);
+  const [history, setHistory] = useState<DayRecord[]>(() => loadActivityHistory());
 
   const hasKey = apiKey.length > 0;
   const providerInfo = PROVIDERS[provider];
   const reminderActive = reminder.enabled && permission === 'granted';
+
+  const streak = useMemo(
+    () => summarizeStreak(history.map((day) => day.date), dateKey),
+    [history, dateKey],
+  );
+  const todaySuggestion = useMemo(
+    () => suggestActivity(dateKey, history),
+    [dateKey, history],
+  );
+  const recentDays = useMemo(() => recentDayKeys(dateKey, 7).reverse(), [dateKey]);
 
   // Fire the daily reminder while the app is open in a tab. A timer targets
   // the next chosen time; a visibility check catches timers throttled in the
@@ -223,7 +254,7 @@ export default function App() {
       const now = new Date();
       const current = loadReminderSettings();
       if (!isReminderDue(now, current)) return false;
-      showDailyNotification();
+      showDailyNotification(suggestActivity(toDateKey(now), loadActivityHistory()));
       const updated = { ...current, lastNotifiedDate: toDateKey(now) };
       saveReminderSettings(updated);
       setReminder(updated);
@@ -261,6 +292,11 @@ export default function App() {
   function chooseActivity(id: ActivityId) {
     setActivity(id);
     saveStoredActivity(dateKey, id);
+  }
+
+  function completeActivity(id: ActivityId) {
+    markActivityDone(dateKey, id);
+    setHistory(loadActivityHistory());
   }
 
   function openKeyDialog() {
@@ -396,6 +432,20 @@ export default function App() {
     closeReminderDialog();
   }
 
+  function openStreakDialog() {
+    if (streakDialogRef.current && !streakDialogRef.current.open) {
+      streakDialogRef.current.showModal();
+    }
+  }
+
+  function closeStreakDialog() {
+    streakDialogRef.current?.close();
+  }
+
+  function handleStreakDialogClick(event: ReactMouseEvent<HTMLDialogElement>) {
+    if (event.target === event.currentTarget) closeStreakDialog();
+  }
+
   return (
     <div className="app">
       <header className="site-header">
@@ -403,6 +453,17 @@ export default function App() {
           L’Atelier du jour
         </a>
         <div className="header-actions">
+          <button
+            type="button"
+            className={`streak-button${streak.current > 0 ? ' is-on' : ''}`}
+            onClick={openStreakDialog}
+            aria-label={`Ta série : ${streak.current} jour${streak.current > 1 ? 's' : ''}`}
+            title="Ta série"
+          >
+            <FlameIcon />
+            <span className="streak-value">{streak.current}</span>
+            <span className="btn-label-full">jour{streak.current > 1 ? 's' : ''}</span>
+          </button>
           <button
             type="button"
             className={`reminder-button${reminderActive ? ' is-ready' : ''}`}
@@ -461,6 +522,7 @@ export default function App() {
               apiKey={apiKey}
               provider={provider}
               onOpenKeyDialog={openKeyDialog}
+              onActivityCompleted={() => completeActivity('integrale')}
             />
           )}
           {activity === 'plume' && (
@@ -468,6 +530,7 @@ export default function App() {
               apiKey={apiKey}
               provider={provider}
               onOpenKeyDialog={openKeyDialog}
+              onActivityCompleted={() => completeActivity('plume')}
             />
           )}
           {activity === 'enigme' && (
@@ -475,6 +538,7 @@ export default function App() {
               apiKey={apiKey}
               provider={provider}
               onOpenKeyDialog={openKeyDialog}
+              onActivityCompleted={() => completeActivity('enigme')}
             />
           )}
         </>
@@ -520,6 +584,10 @@ export default function App() {
             {reminderActive
               ? `Rappel actif · chaque jour à ${formatReminderTime(reminder.time)}`
               : 'Rappel désactivé'}
+          </p>
+
+          <p className="reminder-suggestion">
+            <strong>Suggestion du jour :</strong> {ACTIVITY_LABELS[todaySuggestion]}.
           </p>
 
           <label className="field-label" htmlFor="reminder-time">
@@ -583,7 +651,8 @@ export default function App() {
             <span>
               Le rappel s’affiche seulement quand L’Atelier du jour est ouvert dans un onglet
               de ce navigateur, même en arrière-plan. Le navigateur peut le retarder si
-              l’onglet est resté longtemps inactif.
+              l’onglet est resté longtemps inactif. La notification suggère le défi que tu
+              n’as pas fait depuis le plus longtemps.
             </span>
           </p>
 
@@ -609,6 +678,108 @@ export default function App() {
             </div>
           </div>
         </form>
+      </dialog>
+
+      <dialog
+        ref={streakDialogRef}
+        className="key-dialog"
+        aria-labelledby="streak-dialog-title"
+        onClick={handleStreakDialogClick}
+      >
+        <div className="key-card">
+          <div className="key-card-head">
+            <span className="dialog-icon streak-icon" aria-hidden="true">
+              <FlameIcon />
+            </span>
+            <div>
+              <h2 id="streak-dialog-title">Ta série</h2>
+              <p>
+                Un jour compte quand tu termines au moins un défi : bonne réponse à
+                l’intégrale ou à l’énigme, ou objectif de 100 mots atteint avec La Plume.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="icon-button"
+              onClick={closeStreakDialog}
+              aria-label="Fermer"
+            >
+              <CloseIcon />
+            </button>
+          </div>
+
+          <div className="streak-stats">
+            <div className="streak-stat is-main">
+              <span>Série actuelle</span>
+              <strong>
+                {streak.current} jour{streak.current > 1 ? 's' : ''}
+              </strong>
+            </div>
+            <div className="streak-stat">
+              <span>Meilleure série</span>
+              <strong>
+                {streak.best} jour{streak.best > 1 ? 's' : ''}
+              </strong>
+            </div>
+            <div className="streak-stat">
+              <span>Jours terminés</span>
+              <strong>{streak.totalDays}</strong>
+            </div>
+          </div>
+
+          <p className={`streak-today${streak.todayDone ? ' is-done' : ''}`}>
+            {streak.todayDone
+              ? 'Aujourd’hui : défi terminé.'
+              : streak.current > 0
+                ? 'Aujourd’hui : pas encore terminé. Ta série reste active jusqu’à la fin de la journée.'
+                : 'Aujourd’hui : termine un défi pour commencer une série.'}
+          </p>
+
+          <div className="streak-days">
+            <span className="field-label">7 derniers jours</span>
+            <ul className="streak-day-list">
+              {recentDays.map((day) => {
+                const activities = history.find((entry) => entry.date === day)?.activities ?? [];
+                return (
+                  <li
+                    key={day}
+                    className={`streak-day${day === dateKey ? ' is-today' : ''}${activities.length > 0 ? ' is-done' : ''}`}
+                    data-date={day}
+                  >
+                    <span className="streak-day-date">
+                      {day === dateKey ? 'Aujourd’hui' : formatShortDay(day)}
+                    </span>
+                    <span className="streak-day-tags">
+                      {activities.length > 0 ? (
+                        activities.map((id) => (
+                          <span key={id} className="streak-tag">
+                            {ACTIVITY_SHORT_LABELS[id]}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="streak-day-empty">—</span>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          <p className="reminder-suggestion streak-suggestion">
+            <strong>Suggestion du jour :</strong> {ACTIVITY_LABELS[todaySuggestion]}. Le
+            rappel quotidien suggère le défi que tu n’as pas fait depuis le plus longtemps.
+          </p>
+
+          <div className="dialog-actions">
+            <span />
+            <div className="dialog-actions-right">
+              <button type="button" className="secondary-button" onClick={closeStreakDialog}>
+                Fermer
+              </button>
+            </div>
+          </div>
+        </div>
       </dialog>
 
       <dialog
