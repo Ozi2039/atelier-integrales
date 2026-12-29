@@ -11,6 +11,7 @@ import {
   openAndroidNotificationSettings,
   readAndroidNotificationState,
   requestAndroidNotificationPermission,
+  syncAndroidHistory,
   syncAndroidReminder,
 } from './lib/android';
 import { formatLongDate, toDateKey } from './lib/daily';
@@ -309,12 +310,15 @@ export default function App() {
   // In the Android app, the native side owns the alarm and the notification.
   useEffect(() => {
     if (!nativeNotifications) return;
-    syncAndroidReminder(
-      reminder.enabled && permission === 'granted',
-      reminder.time,
-      todaySuggestion,
-    );
-  }, [nativeNotifications, reminder.enabled, reminder.time, permission, todaySuggestion]);
+    syncAndroidReminder(reminder.enabled && permission === 'granted', reminder.time);
+  }, [nativeNotifications, reminder.enabled, reminder.time, permission]);
+
+  // Keep the completion history on the Android side so the notification can pick
+  // the suggested challenge even after several days without opening the app.
+  useEffect(() => {
+    if (!nativeNotifications) return;
+    syncAndroidHistory(history);
+  }, [nativeNotifications, history]);
 
   // Refresh the Android notification permission when the app comes back to front.
   useEffect(() => {

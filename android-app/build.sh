@@ -52,8 +52,8 @@ done
   --java "$OUT/gen" \
   --min-sdk-version 26 \
   --target-sdk-version 34 \
-  --version-code 5 \
-  --version-name 2.1 \
+  --version-code 6 \
+  --version-name 2.2 \
   "$OUT"/res/flat/*.flat
 
 # 2. Code Java puis DEX
@@ -91,5 +91,5 @@ fi
   --out "$APK_OUT" "$OUT/aligned.apk"
 
 "$BT/apksigner" verify --print-certs "$APK_OUT"
-"$BT/aapt2" dump badging "$APK_OUT" | head -5
+"$BT/aapt2" dump badging "$APK_OUT" | sed -n '1,5p'
 echo "APK pret : $APK_OUT"

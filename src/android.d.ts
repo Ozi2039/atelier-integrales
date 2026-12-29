@@ -4,7 +4,8 @@ interface AtelierAndroidBridge {
   verifierMiseAJour: () => void;
   etatNotifications?: () => string;
   demanderAutorisationNotifications?: () => void;
-  enregistrerRappel?: (actif: boolean, heure: string, titre: string, texte: string) => void;
+  enregistrerRappel?: (actif: boolean, heure: string) => void;
+  enregistrerHistorique?: (json: string) => void;
   ouvrirReglagesNotifications?: () => void;
 }
 

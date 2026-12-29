@@ -58,9 +58,11 @@ import java.util.Map;
  * telecharge le nouvel APK et lance l'installation.
  *
  * Le rappel quotidien passe aussi par le pont AtelierAndroid : etatNotifications(),
- * demanderAutorisationNotifications(), enregistrerRappel(...) et
- * ouvrirReglagesNotifications(). Une alarme locale (classe Rappel) affiche une vraie
- * notification Android a l'heure choisie, meme quand l'application est fermee.
+ * demanderAutorisationNotifications(), enregistrerRappel(actif, heure),
+ * enregistrerHistorique(json) et ouvrirReglagesNotifications(). Une alarme locale
+ * (classe Rappel) affiche une vraie notification Android a l'heure choisie, meme
+ * quand l'application est fermee ; la suggestion est calculee a ce moment-la a
+ * partir de l'historique garde sur le telephone.
  */
 public class MainActivity extends Activity {
 
@@ -127,8 +129,13 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void enregistrerRappel(boolean actif, String heure, String titre, String texte) {
-            Rappel.enregistrer(MainActivity.this, actif, heure, titre, texte);
+        public void enregistrerRappel(boolean actif, String heure) {
+            Rappel.enregistrer(MainActivity.this, actif, heure);
+        }
+
+        @JavascriptInterface
+        public void enregistrerHistorique(String json) {
+            Rappel.enregistrerHistorique(MainActivity.this, json);
         }
 
         @JavascriptInterface

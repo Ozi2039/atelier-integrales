@@ -1,7 +1,11 @@
 import type { ActivityId } from '../types';
-import { REMINDER_TITLE, buildReminderBody } from './reminder';
 
 export type AndroidNotificationState = 'granted' | 'denied' | 'default';
+
+export interface AndroidHistoryDay {
+  date: string;
+  activities: readonly ActivityId[];
+}
 
 type Bridge = NonNullable<Window['AtelierAndroid']>;
 
@@ -49,15 +53,23 @@ export function requestAndroidNotificationPermission(): Promise<'granted' | 'den
   });
 }
 
-/** Sends the reminder settings and the current suggestion to the Android alarm. */
-export function syncAndroidReminder(
-  active: boolean,
-  time: string,
-  suggestion: ActivityId,
-): void {
+/** Sends the reminder switch and time to the Android alarm. */
+export function syncAndroidReminder(active: boolean, time: string): void {
   const b = bridge();
   if (!b || typeof b.enregistrerRappel !== 'function') return;
-  b.enregistrerRappel(active, time, REMINDER_TITLE, buildReminderBody(suggestion));
+  b.enregistrerRappel(active, time);
+}
+
+/**
+ * Sends the completion history to Android. The native side picks the suggested
+ * challenge when the notification fires, so it stays right even after days
+ * without opening the app.
+ */
+export function syncAndroidHistory(history: readonly AndroidHistoryDay[]): void {
+  const b = bridge();
+  if (!b || typeof b.enregistrerHistorique !== 'function') return;
+  const compact = history.map((day) => ({ date: day.date, activities: [...day.activities] }));
+  b.enregistrerHistorique(JSON.stringify(compact));
 }
 
 export function openAndroidNotificationSettings(): void {

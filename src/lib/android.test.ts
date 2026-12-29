@@ -4,9 +4,9 @@ import {
   openAndroidNotificationSettings,
   readAndroidNotificationState,
   requestAndroidNotificationPermission,
+  syncAndroidHistory,
   syncAndroidReminder,
 } from './android';
-import { REMINDER_TITLE, buildReminderBody } from './reminder';
 
 function installBridge(state: string) {
   const bridge = {
@@ -14,6 +14,7 @@ function installBridge(state: string) {
     etatNotifications: vi.fn(() => state),
     demanderAutorisationNotifications: vi.fn(),
     enregistrerRappel: vi.fn(),
+    enregistrerHistorique: vi.fn(),
     ouvrirReglagesNotifications: vi.fn(),
   };
   (globalThis as unknown as { window: unknown }).window = { AtelierAndroid: bridge };
@@ -63,31 +64,36 @@ describe('Android notification bridge', () => {
     await expect(pending).resolves.toBe('denied');
   });
 
-  it('sends the reminder time, title and suggestion to Android', () => {
+  it('sends the reminder switch and time to Android', () => {
     const bridge = installBridge('granted');
-    syncAndroidReminder(true, '07:30', 'enigme');
-    expect(bridge.enregistrerRappel).toHaveBeenCalledWith(
-      true,
-      '07:30',
-      REMINDER_TITLE,
-      buildReminderBody('enigme'),
-    );
+    syncAndroidReminder(true, '07:30');
+    expect(bridge.enregistrerRappel).toHaveBeenCalledWith(true, '07:30');
   });
 
   it('sends the disabled state to cancel the Android alarm', () => {
     const bridge = installBridge('granted');
-    syncAndroidReminder(false, '18:00', 'plume');
-    expect(bridge.enregistrerRappel).toHaveBeenCalledWith(
-      false,
-      '18:00',
-      REMINDER_TITLE,
-      buildReminderBody('plume'),
+    syncAndroidReminder(false, '18:00');
+    expect(bridge.enregistrerRappel).toHaveBeenCalledWith(false, '18:00');
+  });
+
+  it('sends the completion history as compact JSON', () => {
+    const bridge = installBridge('granted');
+    syncAndroidHistory([
+      { date: '2026-12-27', activities: ['integrale', 'plume'] },
+      { date: '2026-12-28', activities: ['enigme'] },
+    ]);
+    expect(bridge.enregistrerHistorique).toHaveBeenCalledWith(
+      JSON.stringify([
+        { date: '2026-12-27', activities: ['integrale', 'plume'] },
+        { date: '2026-12-28', activities: ['enigme'] },
+      ]),
     );
   });
 
   it('does nothing without a bridge', () => {
     (globalThis as unknown as { window: unknown }).window = {};
-    expect(() => syncAndroidReminder(true, '07:30', 'plume')).not.toThrow();
+    expect(() => syncAndroidReminder(true, '07:30')).not.toThrow();
+    expect(() => syncAndroidHistory([{ date: '2026-12-28', activities: ['plume'] }])).not.toThrow();
     expect(() => openAndroidNotificationSettings()).not.toThrow();
     expect(() => requestAndroidNotificationPermission()).not.toThrow();
   });
