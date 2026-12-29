@@ -7,3 +7,6 @@ npm-debug.log*
 .vite
 coverage
 out
+/android-app/build
+/android-app/assets
+/atelier-du-jour.apk

@@ -236,6 +236,7 @@ export default function App() {
   const [completions, setCompletions] = useState<CompletionMap>(() => loadCompletions());
 
   const hasKey = apiKey.length > 0;
+  const androidApp = typeof window !== 'undefined' ? window.AtelierAndroid : undefined;
   const providerInfo = PROVIDERS[provider];
   const reminderActive = reminder.enabled && permission === 'granted';
 
@@ -558,7 +559,22 @@ export default function App() {
       )}
 
       <footer className="site-footer">
-        <span>Ta clé reste dans ce navigateur.</span>
+        <span className="site-footer-left">
+          <span>Ta clé reste dans ce navigateur.</span>
+          {androidApp ? (
+            <button
+              type="button"
+              className="footer-link-button"
+              onClick={() => androidApp.verifierMiseAJour()}
+            >
+              Vérifier les mises à jour
+            </button>
+          ) : (
+            <a className="footer-link" href="./atelier-du-jour.apk" download>
+              Application Android (APK)
+            </a>
+          )}
+        </span>
         <span className="site-footer-model">
           {providerInfo.label} · {providerInfo.model}
         </span>

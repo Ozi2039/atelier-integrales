@@ -102,9 +102,24 @@ Le projet contient déjà le flux de travail `.github/workflows/deploy.yml`.
 
 `vite.config.ts` utilise `base: './'`, donc le site fonctionne aussi sous un sous-chemin de dépôt. Aucune clé n’est stockée dans le dépôt ni dans les secrets GitHub : chaque visiteur entre la sienne.
 
+## Application Android (APK)
+
+- **Téléchargement** : <https://ozi2039.github.io/atelier-integrales/atelier-du-jour.apk> (lien dans le pied de page du site). L’ancienne adresse <https://ozi2039.github.io/plume/plume.apk> sert le même APK.
+- **Contenu** : l’APK embarque le site construit (`dist/`) dans une WebView. Il contient donc les mêmes banques de 500 éléments, la file sans répétition, la progression et la série. La clé API, les textes et la progression restent sur le téléphone.
+- **Mise à jour** : même identifiant (`com.plume.french`) et même clé de signature que l’ancienne application Plume ; l’APK s’installe par-dessus Plume et garde les données locales. Le bouton « Vérifier les mises à jour », visible seulement dans l’application, lit `version.json` et installe le nouvel APK.
+- **Clavier** : l’application coupe les suggestions et l’autocorrection du clavier.
+- **Source** : `android-app/`. Le flux `.github/workflows/deploy.yml` construit le site et l’APK, puis publie `atelier-du-jour.apk` et `version.json` avec le site.
+- **Build local** : lancer `npm run build`, puis `JAVA_HOME=<jdk17> ANDROID_SDK_ROOT=<sdk avec platforms/android-34 et build-tools/34.0.0> bash android-app/build.sh`.
+
 ## Structure
 
 ```text
+android-app/
+  AndroidManifest.xml         application Android (WebView, package com.plume.french)
+  build.sh                    construction de l'APK sans Gradle
+  java/com/plume/french/      MainActivity (WebView, pont de mise à jour) et InstallReceiver
+  res/                        thème et icône
+  plume-debug.keystore        clé de signature (même que l'ancienne application Plume)
 src/
   App.tsx                     choix du défi du jour, onglets, dialogue de clé
   styles.css                  styles et mise en page responsive
@@ -170,3 +185,4 @@ Après une modification, lancer `npm test` : les tests vérifient l’unicité d
 - **Énigmes** : la vérification de la réponse est un appel IA séparé, comme pour l’intégrale. Si le réseau échoue ou si le modèle renvoie un verdict illisible, l’application affiche une erreur à réessayer et n’affiche jamais de verdict intermédiaire. L’explication n’est visible qu’après un verdict `correct`.
 - **Appels OpenRouter** : ils se font directement depuis le navigateur. Il faut une connexion Internet et une clé avec des crédits pour le tuteur, la vérification des réponses, La Plume et les énigmes.
 - **Changement de jour** : il se fait au rechargement de la page ; une page laissée ouverte pendant minuit garde les défis de la veille.
+- **Application Android** : les notifications du rappel ne passent pas dans la WebView ; le rappel fonctionne seulement dans un navigateur. La mise à jour se fait avec le bouton « Vérifier les mises à jour » ou en réinstallant l'APK.
