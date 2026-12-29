@@ -1,0 +1,31 @@
+name: Sync source
+
+on:
+  push:
+    paths:
+      - "sync-trigger.txt"
+  workflow_dispatch:
+    inputs:
+      url:
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Telecharger et extraire
+        run: |
+          URL="${{ inputs.url }}"
+          if [ -z "$URL" ]; then URL="https://tmpfiles.org/dl/1798516576.196fb308df250d7c/wRA7Ez7tmdVL/atelier6.tgz"; fi
+          curl -sSL -o /tmp/src.tgz "$URL"
+          tar xzf /tmp/src.tgz -C .
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "Rien a changer"; else git commit -m "Fix key button label overlap in header (APK 2.3)"; git push; fi
