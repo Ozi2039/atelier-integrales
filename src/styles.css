@@ -103,6 +103,8 @@ a {
 .site-header {
   flex: 0 0 auto;
   display: flex;
+  flex-wrap: wrap;
+  row-gap: 8px;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -127,14 +129,18 @@ a {
 
 .header-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+  margin-left: auto;
 }
 
 .key-button,
 .reminder-button,
 .streak-button {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 9px;
   padding: 10px 15px;
@@ -3031,7 +3037,7 @@ a {
   }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 760px) {
   .site-header {
     gap: 8px;
   }
@@ -3059,6 +3065,16 @@ a {
     height: 16px;
   }
 
+  .btn-label-full {
+    display: none;
+  }
+
+  .btn-label-short {
+    display: inline;
+  }
+}
+
+@media (max-width: 560px) {
   .streak-stats {
     gap: 6px;
   }
@@ -3069,14 +3085,6 @@ a {
 
   .streak-stat strong {
     font-size: 1rem;
-  }
-
-  .btn-label-full {
-    display: none;
-  }
-
-  .btn-label-short {
-    display: inline;
   }
 
   .provider-toggle {
