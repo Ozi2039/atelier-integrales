@@ -52,8 +52,8 @@ done
   --java "$OUT/gen" \
   --min-sdk-version 26 \
   --target-sdk-version 34 \
-  --version-code 7 \
-  --version-name 2.3 \
+  --version-code 8 \
+  --version-name 2.4 \
   "$OUT"/res/flat/*.flat
 
 # 2. Code Java puis DEX

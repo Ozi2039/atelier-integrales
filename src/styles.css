@@ -715,8 +715,13 @@ a {
 
 .tutor-identity {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
   gap: 11px;
+  min-width: 0;
+}
+
+.tutor-identity > div {
   min-width: 0;
 }
 
