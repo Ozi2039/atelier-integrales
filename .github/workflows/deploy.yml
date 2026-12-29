@@ -36,6 +36,35 @@ jobs:
       - name: Construire le site
         run: npm run build
 
+      - name: Installer Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Installer les outils Android SDK
+        run: |
+          SDK="$RUNNER_TEMP/android-sdk"
+          mkdir -p "$SDK/cmdline-tools"
+          curl -sSL -o "$RUNNER_TEMP/cmdline-tools.zip" https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          unzip -q "$RUNNER_TEMP/cmdline-tools.zip" -d "$SDK/cmdline-tools-tmp"
+          mv "$SDK/cmdline-tools-tmp/cmdline-tools" "$SDK/cmdline-tools/latest"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" --licenses > /dev/null
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+
+      - name: Construire l'APK Android
+        run: bash android-app/build.sh
+
+      - name: Ajouter l'APK et la version au site
+        run: |
+          cp atelier-du-jour.apk dist/atelier-du-jour.apk
+          BADGING=$("$ANDROID_SDK_ROOT/build-tools/34.0.0/aapt2" dump badging dist/atelier-du-jour.apk | head -1)
+          CODE=$(printf '%s' "$BADGING" | sed -E "s/.*versionCode='([0-9]+)'.*/\1/")
+          NAME=$(printf '%s' "$BADGING" | sed -E "s/.*versionName='([^']+)'.*/\1/")
+          printf '{"versionCode":%s,"versionName":"%s"}\n' "$CODE" "$NAME" > dist/version.json
+          echo "version.json : $(cat dist/version.json)"
+
       - name: Configurer GitHub Pages
         uses: actions/configure-pages@v5
 
