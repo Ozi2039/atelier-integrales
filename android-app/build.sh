@@ -32,7 +32,7 @@ if [ ! -f "$WEB/index.html" ]; then
 fi
 
 rm -rf "$OUT" "$ROOT/assets"
-mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/res/flat" "$ROOT/assets/www"
+mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/res/flat" "$OUT/gen" "$ROOT/assets/www"
 
 # Le site embarque est le build Vite complet (HTML, JS, CSS, polices KaTeX, favicon).
 cp -R "$WEB"/. "$ROOT/assets/www/"
@@ -49,14 +49,15 @@ done
   -I "$ANDROID_JAR" \
   --manifest "$ROOT/AndroidManifest.xml" \
   -A "$ROOT/assets" \
+  --java "$OUT/gen" \
   --min-sdk-version 26 \
   --target-sdk-version 34 \
-  --version-code 4 \
-  --version-name 2.0 \
+  --version-code 5 \
+  --version-name 2.1 \
   "$OUT"/res/flat/*.flat
 
 # 2. Code Java puis DEX
-mapfile -t JAVA_FILES < <(find "$ROOT/java" -name '*.java' | sort)
+mapfile -t JAVA_FILES < <(find "$ROOT/java" "$OUT/gen" -name '*.java' | sort)
 javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options \
   -classpath "$ANDROID_JAR" \
   -d "$OUT/classes" \

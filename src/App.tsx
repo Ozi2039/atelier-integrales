@@ -6,6 +6,13 @@ import {
   type FormEvent,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
+import {
+  hasAndroidNotifications,
+  openAndroidNotificationSettings,
+  readAndroidNotificationState,
+  requestAndroidNotificationPermission,
+  syncAndroidReminder,
+} from './lib/android';
 import { formatLongDate, toDateKey } from './lib/daily';
 import {
   PROVIDER_ORDER,
@@ -124,9 +131,9 @@ function initialProvider(key: string): ProviderId {
 type PermissionState = NotificationPermission | 'unsupported';
 
 function readNotificationPermission(): PermissionState {
-  if (typeof window === 'undefined' || typeof window.Notification === 'undefined') {
-    return 'unsupported';
-  }
+  if (typeof window === 'undefined') return 'unsupported';
+  if (hasAndroidNotifications()) return readAndroidNotificationState();
+  if (typeof window.Notification === 'undefined') return 'unsupported';
   return window.Notification.permission;
 }
 
@@ -237,6 +244,7 @@ export default function App() {
 
   const hasKey = apiKey.length > 0;
   const androidApp = typeof window !== 'undefined' ? window.AtelierAndroid : undefined;
+  const nativeNotifications = hasAndroidNotifications();
   const providerInfo = PROVIDERS[provider];
   const reminderActive = reminder.enabled && permission === 'granted';
 
@@ -255,7 +263,7 @@ export default function App() {
   // the next chosen time; a visibility check catches timers throttled in the
   // background, and each reminder is shown at most once per day.
   useEffect(() => {
-    if (!reminder.enabled || permission !== 'granted') return;
+    if (!reminder.enabled || permission !== 'granted' || nativeNotifications) return;
 
     let timer: number | undefined;
 
@@ -296,7 +304,30 @@ export default function App() {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onVisible);
     };
-  }, [reminder.enabled, reminder.time, reminder.lastNotifiedDate, permission]);
+  }, [reminder.enabled, reminder.time, reminder.lastNotifiedDate, permission, nativeNotifications]);
+
+  // In the Android app, the native side owns the alarm and the notification.
+  useEffect(() => {
+    if (!nativeNotifications) return;
+    syncAndroidReminder(
+      reminder.enabled && permission === 'granted',
+      reminder.time,
+      todaySuggestion,
+    );
+  }, [nativeNotifications, reminder.enabled, reminder.time, permission, todaySuggestion]);
+
+  // Refresh the Android notification permission when the app comes back to front.
+  useEffect(() => {
+    if (!nativeNotifications) return;
+    const onNativeResume = () => setPermission(readNotificationPermission());
+    window.AtelierNotifications = {
+      ...(window.AtelierNotifications ?? {}),
+      onResume: onNativeResume,
+    };
+    return () => {
+      if (window.AtelierNotifications) window.AtelierNotifications.onResume = undefined;
+    };
+  }, [nativeNotifications]);
 
   function chooseActivity(id: ActivityId) {
     setActivity(id);
@@ -400,7 +431,9 @@ export default function App() {
       }
       if (currentPermission === 'default') {
         try {
-          currentPermission = await window.Notification.requestPermission();
+          currentPermission = nativeNotifications
+            ? await requestAndroidNotificationPermission()
+            : await window.Notification.requestPermission();
         } catch {
           currentPermission = readNotificationPermission();
         }
@@ -408,7 +441,9 @@ export default function App() {
       setPermission(currentPermission);
       if (currentPermission !== 'granted') {
         setReminderError(
-          'Les notifications ne sont pas autorisées. Autorise-les pour ce site dans ton navigateur, puis réessaie.',
+          nativeNotifications
+            ? 'Les notifications sont bloquées pour L’Atelier du jour. Autorise-les dans les réglages Android de l’application, puis réessaie.'
+            : 'Les notifications ne sont pas autorisées. Autorise-les pour ce site dans ton navigateur, puis réessaie.',
         );
         return;
       }
@@ -658,9 +693,19 @@ export default function App() {
           )}
           {permission === 'denied' && (
             <p className="reminder-warning" role="status">
-              Les notifications sont bloquées pour ce site. Autorise-les dans les réglages
-              du navigateur (icône à gauche de l’adresse), puis rouvre cette fenêtre.
+              {nativeNotifications
+                ? 'Les notifications sont bloquées pour L’Atelier du jour. Autorise-les dans les réglages Android de l’application, puis rouvre cette fenêtre.'
+                : 'Les notifications sont bloquées pour ce site. Autorise-les dans les réglages du navigateur (icône à gauche de l’adresse), puis rouvre cette fenêtre.'}
             </p>
+          )}
+          {permission === 'denied' && nativeNotifications && (
+            <button
+              type="button"
+              className="secondary-button reminder-settings-button"
+              onClick={openAndroidNotificationSettings}
+            >
+              Ouvrir les réglages Android
+            </button>
           )}
 
           {reminderError && (
@@ -678,10 +723,9 @@ export default function App() {
           <p className="privacy-note">
             <BellIcon />
             <span>
-              Le rappel s’affiche seulement quand L’Atelier du jour est ouvert dans un onglet
-              de ce navigateur, même en arrière-plan. Le navigateur peut le retarder si
-              l’onglet est resté longtemps inactif. La notification suggère le défi que tu
-              n’as pas fait depuis le plus longtemps.
+              {nativeNotifications
+                ? 'Le rappel s’affiche en notification Android à l’heure choisie, même si l’application est fermée. La notification suggère le défi que tu n’as pas fait depuis le plus longtemps.'
+                : 'Le rappel s’affiche seulement quand L’Atelier du jour est ouvert dans un onglet de ce navigateur, même en arrière-plan. Le navigateur peut le retarder si l’onglet est resté longtemps inactif. La notification suggère le défi que tu n’as pas fait depuis le plus longtemps.'}
             </span>
           </p>
 

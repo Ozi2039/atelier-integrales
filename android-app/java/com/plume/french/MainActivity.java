@@ -2,6 +2,7 @@ package com.plume.french;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
@@ -55,6 +56,11 @@ import java.util.Map;
  * Le bouton "Verifier les mises a jour" (visible seulement dans l'application) appelle
  * AtelierAndroid.verifierMiseAJour() : l'application lit version.json sur le site,
  * telecharge le nouvel APK et lance l'installation.
+ *
+ * Le rappel quotidien passe aussi par le pont AtelierAndroid : etatNotifications(),
+ * demanderAutorisationNotifications(), enregistrerRappel(...) et
+ * ouvrirReglagesNotifications(). Une alarme locale (classe Rappel) affiche une vraie
+ * notification Android a l'heure choisie, meme quand l'application est fermee.
  */
 public class MainActivity extends Activity {
 
@@ -64,6 +70,7 @@ public class MainActivity extends Activity {
     private static final String URL_VERSION = "https://ozi2039.github.io/atelier-integrales/version.json";
     private static final String URL_APK = "https://ozi2039.github.io/atelier-integrales/atelier-du-jour.apk";
     public static final String ACTION_STATUT_INSTALLATION = "com.plume.french.STATUT_INSTALLATION";
+    private static final int REQ_NOTIFICATIONS = 42;
 
     private WebView webView;
 
@@ -103,6 +110,36 @@ public class MainActivity extends Activity {
                 }
             });
         }
+
+        @JavascriptInterface
+        public String etatNotifications() {
+            return etatNotificationsInterne();
+        }
+
+        @JavascriptInterface
+        public void demanderAutorisationNotifications() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    MainActivity.this.demanderAutorisationNotifications();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void enregistrerRappel(boolean actif, String heure, String titre, String texte) {
+            Rappel.enregistrer(MainActivity.this, actif, heure, titre, texte);
+        }
+
+        @JavascriptInterface
+        public void ouvrirReglagesNotifications() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    MainActivity.this.ouvrirReglagesNotifications();
+                }
+            });
+        }
     }
 
     private static String typeMime(String nom) {
@@ -128,6 +165,11 @@ public class MainActivity extends Activity {
     @SuppressLint("SetJavaScriptEnabled")
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        Rappel.creerCanal(this);
+        if (Rappel.prefs(this).getBoolean(Rappel.CLE_ACTIF, false)) {
+            Rappel.planifierProchaine(this);
+        }
 
         webView = new SansSuggestionWebView(this);
         webView.setBackgroundColor(Color.rgb(243, 238, 227));
@@ -348,6 +390,78 @@ public class MainActivity extends Activity {
             toast("Confirmez l'installation pour terminer la mise à jour.");
         } finally {
             session.close();
+        }
+    }
+
+    /* ---------- Rappel quotidien (notification Android) ---------- */
+
+    private boolean notificationsAutorisees() {
+        NotificationManager gestion =
+                (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        return gestion != null && gestion.areNotificationsEnabled();
+    }
+
+    /** "granted", "denied" ou "default" (autorisation Android pas encore demandee). */
+    private String etatNotificationsInterne() {
+        if (notificationsAutorisees()) return "granted";
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && !Rappel.prefs(this).getBoolean(Rappel.CLE_DEMANDE, false)) {
+            return "default";
+        }
+        return "denied";
+    }
+
+    private void demanderAutorisationNotifications() {
+        String etat = etatNotificationsInterne();
+        if (!"default".equals(etat)) {
+            envoyerEtatNotifications(etat);
+            return;
+        }
+        Rappel.prefs(this).edit().putBoolean(Rappel.CLE_DEMANDE, true).apply();
+        requestPermissions(
+                new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
+    }
+
+    private void ouvrirReglagesNotifications() {
+        try {
+            Intent intention = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+            intention.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+            startActivity(intention);
+        } catch (Exception ignore) {
+            // Reglage indisponible sur cet appareil.
+        }
+    }
+
+    private void envoyerEtatNotifications(final String etat) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (webView == null) return;
+                String js = "window.AtelierNotifications && window.AtelierNotifications.onPermission"
+                        + " && window.AtelierNotifications.onPermission("
+                        + JSONObject.quote(etat) + ");";
+                webView.evaluateJavascript(js, null);
+            }
+        });
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_NOTIFICATIONS) {
+            envoyerEtatNotifications(etatNotificationsInterne());
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (webView != null) {
+            // La page relit l'autorisation (utile au retour des reglages Android).
+            webView.evaluateJavascript(
+                    "window.AtelierNotifications && window.AtelierNotifications.onResume"
+                            + " && window.AtelierNotifications.onResume();",
+                    null);
         }
     }
 

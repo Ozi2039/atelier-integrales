@@ -49,8 +49,9 @@ Reprise du dépôt [Ozi2039/plume](https://github.com/Ozi2039/plume), intégrée
 
 - Le bouton « Rappel » dans l’en-tête ouvre le réglage : heure (format 24 h) et activation. Le navigateur demande alors l’autorisation d’afficher des notifications.
 - Le rappel s’affiche une fois par jour à l’heure choisie. Le message suggère l’un des trois défis selon ceux déjà terminés : le défi fait le moins récemment, puis le moins souvent, en ignorant ce qui est déjà terminé aujourd’hui s’il reste un choix. Les réglages (activation, heure, dernière date de rappel) sont gardés sous `daily-integral:rappel`.
-- **Limite importante** : le site est statique et sans serveur. Le rappel fonctionne seulement quand L’Atelier du jour est ouvert dans un onglet du navigateur (il peut être en arrière-plan) ; le navigateur peut le retarder si l’onglet est resté longtemps inactif. Il ne s’affiche pas si le site est entièrement fermé.
-- Si les notifications sont bloquées, le dialogue explique comment les autoriser dans les réglages du navigateur.
+- **Limite importante** : le site est statique et sans serveur. Dans un navigateur, le rappel fonctionne seulement quand L’Atelier du jour est ouvert dans un onglet (il peut être en arrière-plan) ; le navigateur peut le retarder si l’onglet est resté longtemps inactif. Il ne s’affiche pas si le site est entièrement fermé.
+- **Application Android** : le rappel passe par une alarme locale et une vraie notification Android (voir la section Application Android). Il fonctionne même quand l’application est fermée.
+- Si les notifications sont bloquées, le dialogue explique comment les autoriser dans les réglages du navigateur ou, dans l’application Android, propose le bouton « Ouvrir les réglages Android ».
 
 ### Série quotidienne et progression
 
@@ -108,6 +109,7 @@ Le projet contient déjà le flux de travail `.github/workflows/deploy.yml`.
 - **Contenu** : l’APK embarque le site construit (`dist/`) dans une WebView. Il contient donc les mêmes banques de 500 éléments, la file sans répétition, la progression et la série. La clé API, les textes et la progression restent sur le téléphone.
 - **Mise à jour** : même identifiant (`com.plume.french`) et même clé de signature que l’ancienne application Plume ; l’APK s’installe par-dessus Plume et garde les données locales. Le bouton « Vérifier les mises à jour », visible seulement dans l’application, lit `version.json` et installe le nouvel APK.
 - **Clavier** : l’application coupe les suggestions et l’autocorrection du clavier.
+- **Rappel quotidien** : une alarme locale et une vraie notification Android (autorisation demandée sur Android 13 et plus). Le rappel fonctionne même quand l’application est fermée ; l’alarme est replanifiée au redémarrage et après un changement d’heure ou de fuseau. La notification reprend le titre, le texte (avec la suggestion du défi) et l’heure envoyés par la page. Le bouton de la notification ouvre l’application.
 - **Source** : `android-app/`. Le flux `.github/workflows/deploy.yml` construit le site et l’APK, puis publie `atelier-du-jour.apk` et `version.json` avec le site.
 - **Build local** : lancer `npm run build`, puis `JAVA_HOME=<jdk17> ANDROID_SDK_ROOT=<sdk avec platforms/android-34 et build-tools/34.0.0> bash android-app/build.sh`.
 
@@ -185,4 +187,4 @@ Après une modification, lancer `npm test` : les tests vérifient l’unicité d
 - **Énigmes** : la vérification de la réponse est un appel IA séparé, comme pour l’intégrale. Si le réseau échoue ou si le modèle renvoie un verdict illisible, l’application affiche une erreur à réessayer et n’affiche jamais de verdict intermédiaire. L’explication n’est visible qu’après un verdict `correct`.
 - **Appels OpenRouter** : ils se font directement depuis le navigateur. Il faut une connexion Internet et une clé avec des crédits pour le tuteur, la vérification des réponses, La Plume et les énigmes.
 - **Changement de jour** : il se fait au rechargement de la page ; une page laissée ouverte pendant minuit garde les défis de la veille.
-- **Application Android** : les notifications du rappel ne passent pas dans la WebView ; le rappel fonctionne seulement dans un navigateur. La mise à jour se fait avec le bouton « Vérifier les mises à jour » ou en réinstallant l'APK.
+- **Application Android** : le rappel est une notification Android locale (alarme sans serveur). Le mode économie d’énergie peut la retarder un peu, et Android efface les alarmes après un arrêt forcé de l’application (elles reviennent à la prochaine ouverture). La suggestion vient du dernier passage dans l’application. La mise à jour se fait avec le bouton « Vérifier les mises à jour » ou en réinstallant l'APK.

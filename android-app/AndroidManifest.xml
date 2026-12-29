@@ -3,15 +3,17 @@
   L’Atelier du jour — application Android.
   Même identifiant (com.plume.french) et même clé de signature que l’ancienne
   application Plume : l’APK s’installe comme mise à jour de Plume et garde les
-  données locales de la WebView (clé API, objectif, textes).
+  données locales de la WebView (clé API, objectif, textes, progression).
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.plume.french"
-    android:versionCode="4"
-    android:versionName="2.0">
+    android:versionCode="5"
+    android:versionName="2.1">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:label="L'Atelier du jour"
@@ -34,6 +36,23 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="com.plume.french.STATUT_INSTALLATION" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".RappelReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.plume.french.ACTION_RAPPEL" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
     </application>

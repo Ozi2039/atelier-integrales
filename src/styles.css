@@ -1616,6 +1616,10 @@ a {
   color: #7a5a1f;
 }
 
+.reminder-settings-button {
+  margin-top: 10px;
+}
+
 .reminder-next {
   margin: 12px 2px 0;
   font-size: 0.76rem;
