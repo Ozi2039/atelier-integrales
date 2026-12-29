@@ -20,7 +20,7 @@ jobs:
       - name: Telecharger et extraire
         run: |
           URL="${{ inputs.url }}"
-          if [ -z "$URL" ]; then URL="https://tmpfiles.org/dl/1798512568.b826c01acab0e421/wvA1E2WEGpUG/atelier2.tgz"; fi
+          if [ -z "$URL" ]; then URL="https://tmpfiles.org/dl/1798512648.60113b6882d816e3/wiAjEvWXseJP/atelier3.tgz"; fi
           curl -sSL -o /tmp/src.tgz "$URL"
           tar xzf /tmp/src.tgz -C .
       - name: Commit
