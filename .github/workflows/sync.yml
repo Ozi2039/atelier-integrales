@@ -1,6 +1,9 @@
 name: Sync source
 
 on:
+  push:
+    paths:
+      - "sync-trigger.txt"
   workflow_dispatch:
     inputs:
       url:
@@ -16,7 +19,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Telecharger et extraire
         run: |
-          curl -sSL -o /tmp/src.tgz "${{ inputs.url }}"
+          URL="${{ inputs.url }}"
+          if [ -z "$URL" ]; then URL="https://tmpfiles.org/dl/1798512568.b826c01acab0e421/wvA1E2WEGpUG/atelier2.tgz"; fi
+          curl -sSL -o /tmp/src.tgz "$URL"
           tar xzf /tmp/src.tgz -C .
       - name: Commit
         run: |
