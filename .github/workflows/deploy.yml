@@ -59,7 +59,7 @@ jobs:
       - name: Ajouter l'APK et la version au site
         run: |
           cp atelier-du-jour.apk dist/atelier-du-jour.apk
-          BADGING=$("$ANDROID_SDK_ROOT/build-tools/34.0.0/aapt2" dump badging dist/atelier-du-jour.apk | head -1)
+          BADGING=$("$ANDROID_SDK_ROOT/build-tools/34.0.0/aapt2" dump badging dist/atelier-du-jour.apk | sed -n '1p')
           CODE=$(printf '%s' "$BADGING" | sed -E "s/.*versionCode='([0-9]+)'.*/\1/")
           NAME=$(printf '%s' "$BADGING" | sed -E "s/.*versionName='([^']+)'.*/\1/")
           printf '{"versionCode":%s,"versionName":"%s"}\n' "$CODE" "$NAME" > dist/version.json
